@@ -1,0 +1,11 @@
+{
+  "version": "0.5.3",
+  "notes": "Mac 版新增启动配置与代理管理，支持选择配置目录、检查代理端口和同时启动。\n可在设置中检查更新、查看版本说明并确认安装。默认在启动时和每 6 小时检查一次。\n切换页面时保留所选配置目录和代理选项，离开前提醒保存修改。",
+  "pub_date": "2026-12-14T00:24:13.169Z",
+  "platforms": {
+    "darwin-aarch64": {
+      "url": "https://github.com/Hessel2333/codex-guard/releases/download/v0.5.3-macos/Codex-Guard-0.5.3-macos-arm64.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTYVhOQ1BhM2FmZC82dUU0RFQ5UUNoNnpTVUt0UmlFQWttcEorU0ZDbDkyNE5TRTdDNGx3S2RLVEJJSUpaQkVUQlpsYjljUXFqd0w4bWJXbjFFeHFxY2ZYRmZHV0NYTnd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA3ODUzCWZpbGU6Q29kZXgtR3VhcmQtMC41LjMtbWFjb3MtYXJtNjQuYXBwLnRhci5negpseHVxMlJ1S0g3ZTRJazV4Q2NmY2pUNlFtbDZnR016QlhNQTdZVjFGeEg3YlFVNVlvME9nRTVxS1Y0OTVqNHI5VDhKYm1aUGExWkpyRml5cGQvdDhDZz09Cg=="
+    }
+  }
+}
