@@ -1,3 +1,5 @@
+import { isMac, configTitle, proxyTitle } from './lib/platform';
+import type { DesktopSelection } from './lib/desktop-api';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AppError, CodexStatus } from './types';
 import { appError, detect, repairPath } from './lib/api';
@@ -27,14 +29,18 @@ export default function App() {
   const [repairing, setRepairing] = useState(false);
   const [repairError, setRepairError] = useState<AppError | null>(null);
   const [repairNotice, setRepairNotice] = useState('');
-  const [tab, setTab] = useState<'overview' | 'diagnostics' | 'proxy' | 'desktop'>('overview');
+  const [tab, setTab] = useState<'overview' | 'diagnostics' | 'proxy' | 'desktop'>(isMac ? 'desktop' : 'overview');
   const [proxyRefresh, setProxyRefresh] = useState(0);
+  const [selection, setSelection] = useState<DesktopSelection>({ home: null });
+  const [useProxy, setUseProxy] = useState(true);
+  const [proxyDirty, setProxyDirty] = useState(false);
+  const [proxyBusy, setProxyBusy] = useState(false);
   const [desktopRefresh, setDesktopRefresh] = useState(0);
   const [desktopBusy, setDesktopBusy] = useState(false);
   const [desktopDirty, setDesktopDirty] = useState(false);
   const [nextTab, setNextTab] = useState<typeof tab | null>(null);
   const healthTab = tab === 'overview' || tab === 'diagnostics';
-  const navigate = (next: typeof tab) => { if (desktopDirty && next !== tab) setNextTab(next); else setTab(next); };
+  const navigate = (next: typeof tab) => { if ((desktopDirty || proxyDirty) && next !== tab) setNextTab(next); else setTab(next); };
   const [startupIntent, setStartupIntent] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [theme, setTheme] = useState<Theme>(initialTheme);
@@ -66,7 +72,8 @@ export default function App() {
       try { setStatus(await detect()); } catch { setStatus(null); }
     } finally { pending.current = false; setBusy(false); setRepairing(false); }
   };
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { if (!isMac) void refresh(); }, [refresh]);
+  useEffect(() => { window.scrollTo(0, 0); }, [tab]);
   useEffect(() => { void proxyStartupIntent().then(intent => {
     if (intent === 'normal' || intent === 'admin') { setStartupIntent(intent); setTab('proxy'); }
   }).catch(() => { /* Desktop-required errors are displayed by the active page. */ }); }, []);
@@ -78,20 +85,23 @@ export default function App() {
     try { localStorage.setItem('theme', theme); } catch { /* Theme still applies if storage is unavailable. */ }
     return () => query.removeEventListener('change', apply);
   }, [theme]);
-  return <div className="app-shell">
+  const configButton = <button disabled={desktopBusy || proxyBusy} aria-current={tab === 'desktop' ? 'page' : undefined} onClick={() => navigate('desktop')}><Icon name={isMac ? 'sliders' : 'settings'} />{configTitle}</button>;
+  return <div className={isMac ? 'app-shell mac' : 'app-shell'}>
     <aside className="sidebar">
       <div className="brand"><img src="/guard.png" alt="" /><div><h1>Codex Guard</h1><p>桌面工作台</p></div></div>
       <p className="nav-label">工作空间</p>
     <nav className="tabs" aria-label="主导航">
-      <button disabled={desktopBusy} aria-current={tab === 'overview' ? 'page' : undefined} onClick={() => navigate('overview')}><Icon name="shield" />运行概览</button>
-      <button disabled={desktopBusy} aria-current={tab === 'diagnostics' ? 'page' : undefined} onClick={() => navigate('diagnostics')}><Icon name="check" />安装诊断</button>
-      <button disabled={desktopBusy} aria-current={tab === 'proxy' ? 'page' : undefined} onClick={() => navigate('proxy')}><Icon name="chevron" />代理启动器</button>
-      <button disabled={desktopBusy} aria-current={tab === 'desktop' ? 'page' : undefined} onClick={() => navigate('desktop')}><Icon name="settings" />桌面配置</button>
+      {isMac ? configButton : <>
+        <button disabled={desktopBusy || proxyBusy} aria-current={tab === 'overview' ? 'page' : undefined} onClick={() => navigate('overview')}><Icon name="shield" />运行概览</button>
+        <button disabled={desktopBusy || proxyBusy} aria-current={tab === 'diagnostics' ? 'page' : undefined} onClick={() => navigate('diagnostics')}><Icon name="check" />安装诊断</button>
+      </>}
+      <button disabled={desktopBusy || proxyBusy} aria-current={tab === 'proxy' ? 'page' : undefined} onClick={() => navigate('proxy')}><Icon name={isMac ? 'network' : 'chevron'} />{proxyTitle}</button>
+      {!isMac && configButton}
     </nav>
-    <div className="sidebar-bottom"><p><span className="local-dot" />本地工作空间</p><small>启动检查与代理管理</small><button onClick={() => setSettingsOpen(true)}><Icon name="settings" />设置</button></div>
+    <div className="sidebar-bottom"><p><span className="local-dot" />本地工作空间</p><small>{isMac ? '启动配置与代理管理' : '启动检查与代理管理'}</small><button onClick={() => setSettingsOpen(true)}><Icon name="settings" />设置</button></div>
     </aside>
     <div className="workspace">
-    <header className="app-header"><div><h2>{tab === 'overview' ? '运行概览' : tab === 'diagnostics' ? '安装诊断' : tab === 'desktop' ? '桌面配置' : '代理启动'}</h2><p>{tab === 'overview' ? '安装状态与启动路径，在一个地方掌握。' : tab === 'diagnostics' ? '查看当前用户的 Codex 安装与 CLI 信息。' : tab === 'desktop' ? '核对桌面实例，管理指令与配置，随时恢复。' : '管理代理配置、进程与启动日志。'}</p></div><button disabled={busy || desktopBusy} onClick={() => tab === 'proxy' ? setProxyRefresh(n => n + 1) : tab === 'desktop' ? setDesktopRefresh(n => n + 1) : void refresh()}><Icon name="refresh" className={busy || desktopBusy ? 'spinning' : ''} />{busy || desktopBusy ? '正在检查…' : '刷新'}</button></header>
+    <header className="app-header"><div><h2>{tab === 'overview' ? '运行概览' : tab === 'diagnostics' ? '安装诊断' : tab === 'desktop' ? configTitle : isMac ? proxyTitle : '代理启动'}</h2><p>{tab === 'overview' ? '安装状态与启动路径，在一个地方掌握。' : tab === 'diagnostics' ? '查看当前用户的 Codex 安装与 CLI 信息。' : tab === 'desktop' ? '选择配置目录，管理指令和运行偏好。' : '管理代理设置、进程与启动日志。'}</p></div><button disabled={busy || desktopBusy || proxyBusy} onClick={() => tab === 'proxy' ? setProxyRefresh(n => n + 1) : tab === 'desktop' ? setDesktopRefresh(n => n + 1) : void refresh()}><Icon name="refresh" className={busy || desktopBusy || proxyBusy ? 'spinning' : ''} />{busy || desktopBusy || proxyBusy ? '正在检查…' : '刷新'}</button></header>
     <main aria-busy={busy}>
       {updates.available && <section className="card update-banner"><span>Codex Guard {updates.available.version} 已可更新</span><button onClick={() => setSettingsOpen(true)}>查看更新</button></section>}
       {healthTab && repairing && <section className="card" role="status">正在修复并核验启动路径…</section>}
@@ -101,14 +111,15 @@ export default function App() {
       {healthTab && error && <section className="card error-card" role="alert"><p className="section-label">暂时无法检测</p><h2><span className="status-dot danger" />{error.message}</h2><p>{error.detail}</p><code>{error.code}</code><div className="card-actions"><button onClick={() => void refresh()} disabled={busy}>重试</button></div></section>}
       {healthTab && !status && !error && !repairError && <section className="card health-card loading"><p className="section-label">Codex 启动状态</p><h2><span className="status-dot neutral" />正在检查安装…</h2><p className="health-description">正在读取当前 Windows 用户的应用包和 CLI 路径。</p></section>}
       {healthTab && status && (tab === 'overview' ? <Overview status={status} busy={busy} onRepair={() => setRepairTarget(status)} showDiagnostics={() => setTab('diagnostics')} /> : <Diagnostics status={status} />)}
-      {tab === 'proxy' && <ProxyLauncher refreshKey={proxyRefresh} startupIntent={startupIntent} onIntentHandled={() => setStartupIntent(null)} />}
-      {tab === 'desktop' && <DesktopConfig refreshKey={desktopRefresh} onBusyChange={setDesktopBusy} onDirtyChange={setDesktopDirty} />}
+      {tab === 'proxy' && <ProxyLauncher onBusyChange={setProxyBusy} onDirtyChange={setProxyDirty} refreshKey={proxyRefresh} startupIntent={startupIntent} onIntentHandled={() => setStartupIntent(null)} />}
+      {tab === 'desktop' && <DesktopConfig selection={selection} setSelection={setSelection} useProxy={useProxy} setUseProxy={setUseProxy} refreshKey={desktopRefresh} onBusyChange={setDesktopBusy} onDirtyChange={setDesktopDirty} />}
     </main>
-    <footer><span>{busy || desktopBusy ? '正在处理…' : tab === 'desktop' ? '配置修改前自动备份' : status ? `上次检查： ${new Date(status.checked_at_unix_ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : '尚未完成检查'}</span><span>{tab === 'proxy' ? '仅对启动的进程设置代理' : tab === 'desktop' ? '不修改桌面安装包' : '检测与用户级路径修复'}</span></footer>
+    <footer><span>{busy || desktopBusy || proxyBusy ? '正在处理…' : tab === 'desktop' ? '配置修改前自动备份' : tab === 'proxy' ? '系统代理保持不变' : status ? `上次检查： ${new Date(status.checked_at_unix_ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : '尚未完成检查'}</span><span>{tab === 'proxy' ? '仅对启动的进程设置代理' : tab === 'desktop' ? '不修改桌面安装包' : '检测与用户级路径修复'}</span></footer>
     </div>
-    {settingsOpen && <Settings theme={theme} setTheme={setTheme} close={() => setSettingsOpen(false)} updates={updates} />}
+    {settingsOpen && <Settings theme={theme} setTheme={setTheme} close={() => setSettingsOpen(false)} updates={updates}
+      installBlocked={desktopDirty || proxyDirty || desktopBusy || proxyBusy || repairing} />}
     {updates.showNotes && !settingsOpen && !repairTarget && <ReleaseNotes version={updates.version} notes={updates.notes} close={updates.closeNotes} />}
-    {nextTab && <ConfirmDialog title="离开桌面配置" confirmLabel="放弃修改并离开" onCancel={() => setNextTab(null)} onConfirm={() => { setDesktopDirty(false); setTab(nextTab); setNextTab(null); }}><p>当前有未保存的修改。离开此页面会放弃这些修改，已保存的文件不会改变。</p></ConfirmDialog>}
+    {nextTab && <ConfirmDialog title={'离开' + (tab === 'proxy' ? proxyTitle : configTitle)} confirmLabel="放弃修改并离开" onCancel={() => setNextTab(null)} onConfirm={() => { setDesktopDirty(false); setProxyDirty(false); setTab(nextTab); setNextTab(null); }}><p>当前有未保存的修改。离开此页面会放弃这些修改，已保存的文件不会改变。</p></ConfirmDialog>}
     {repairTarget && <ConfirmDialog title="修复启动路径" confirmLabel="确认修复" onConfirm={() => void runRepair()} onCancel={() => setRepairTarget(null)}>
       <p>将当前 Windows 用户的 CODEX_CLI_PATH 保存为当前 Codex 内置 CLI 路径，无需管理员权限。</p>
       <dl className="path-list"><div><dt>当前路径</dt><dd><code>{repairTarget.current_cli_path || '未设置'}</code></dd></div><div><dt>修复为</dt><dd><code>{repairTarget.expected_cli_path}</code></dd></div></dl>

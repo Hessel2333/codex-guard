@@ -1,7 +1,7 @@
 {
   "name": "codex-guard",
   "private": true,
-  "version": "0.5.2",
+  "version": "0.5.3",
   "type": "module",
   "scripts": {
     "dev": "node node_modules/vite/bin/vite.js --configLoader runner",
@@ -14,6 +14,7 @@
     "test:native": "node tests/native-smoke.mjs",
     "test:desktop:native": "node tests/native-desktop-smoke.mjs",
     "release": "node scripts/release.mjs",
+    "release:macos": "node scripts/release-macos.mjs",
     "release:windows": "powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File scripts/release-windows.ps1",
     "release:verify": "node scripts/verify-updater.mjs",
     "test:release": "node --test tests/release/*.test.mjs"

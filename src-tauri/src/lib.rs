@@ -10,9 +10,12 @@ mod windows;
 #[cfg(windows)]
 mod repair;
 
+#[cfg(windows)]
 use error::AppError;
+#[cfg(windows)]
 use model::CodexStatus;
 
+#[cfg(windows)]
 #[tauri::command]
 async fn get_codex_status() -> Result<CodexStatus, AppError> {
     // AppX and file I/O must never block the WebView event loop.
@@ -29,11 +32,39 @@ async fn repair_cli_path(confirmed: bool, expected_path: String, previous_path: 
         .map_err(|e| AppError::new("WORKER_FAILED", "Repair worker failed", e.to_string()))?
 }
 
+#[cfg(target_os = "macos")]
+#[tauri::command]
+fn restart_guard_after_update(app: tauri::AppHandle) {
+    app.request_restart();
+}
+
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_updater::Builder::new().build())
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    #[cfg(target_os = "macos")]
+    let builder = {
+        // The updater replaces the enclosing .app. Never point it at target/debug
+        // or at an unpackaged executable's parent directory.
+        let packaged = std::env::current_exe().is_ok_and(|exe| {
+            exe.parent().is_some_and(|dir| dir.ends_with("Contents/MacOS"))
+                && exe.ancestors().nth(3).and_then(|p| p.extension()).is_some_and(|s| s == "app")
+        });
+        let supported = packaged && cfg!(target_arch = "aarch64");
+        let builder = if supported {
+            builder.plugin(tauri_plugin_updater::Builder::new().build())
+        } else {
+            builder
+        };
+        builder.append_invoke_initialization_script(format!(
+            ";Object.defineProperties(window, {{ __GUARD_MACOS__: {{value: true}}, __GUARD_CAN_UPDATE__: {{value: {supported}}} }});"
+        ))
+    };
+    builder
         .invoke_handler(tauri::generate_handler![
+            #[cfg(windows)]
             get_codex_status,
+            #[cfg(windows)]
             repair_cli_path,
             desktop_commands::get_desktop_config_status,
             desktop_commands::preview_desktop_config,
@@ -42,11 +73,18 @@ pub fn run() {
             desktop_commands::restore_desktop_config,
             desktop_commands::verify_desktop_config,
             desktop_commands::launch_desktop_config,
+            #[cfg(target_os = "macos")]
+            proxy_commands::choose_mac_path,
+            #[cfg(target_os = "macos")]
+            proxy_commands::check_proxy_ports,
+            #[cfg(target_os = "macos")]
+            restart_guard_after_update,
             proxy_commands::get_proxy_status,
             proxy_commands::save_proxy_settings,
             proxy_commands::launch_codex_proxy,
             proxy_commands::stop_codex_proxy,
             proxy_commands::get_proxy_logs,
+            #[cfg(windows)]
             proxy_commands::install_proxy_shortcuts,
             proxy_commands::get_proxy_startup_intent,
         ])

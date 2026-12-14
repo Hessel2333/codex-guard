@@ -144,6 +144,9 @@ pub struct Store {
 }
 impl Store {
     pub fn new(home: PathBuf, data: &Path) -> Self {
+        #[cfg(target_os = "macos")]
+        let identity = home.to_string_lossy().into_owned();
+        #[cfg(windows)]
         let identity = home.to_string_lossy().replace('/', "\\").to_lowercase();
         Self {
             home,
@@ -390,7 +393,7 @@ mod tests {
     use super::super::config::{Edit, KEYS};
     use super::*;
     fn fixture() -> (tempfile::TempDir, Store) {
-        let dir = tempfile::tempdir().unwrap();
+        let dir = super::super::temp_dir("guard-storage-").unwrap();
         let home = dir.path().join("home");
         fs::create_dir(&home).unwrap();
         let store = Store::new(home, &dir.path().join("guard"));

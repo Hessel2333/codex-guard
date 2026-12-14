@@ -1,20 +1,28 @@
 # 桌面配置管理
 
-入口：主导航「桌面配置」。运行时为现有 Tauri / Rust，不要求用户安装 Node.js 或 npm 版 Codex。
+macOS 的入口为「启动配置」，Windows 的入口为「桌面配置」。运行时为现有 Tauri / Rust，不要求用户安装 Node.js 或 npm 版 Codex。
 
 ## 配置和代理同时启动
 
-「桌面配置 → 启动此配置」会将已核对的配置目录作为子进程的 CODEX_HOME；默认勾选「使用已保存的代理」，同时传入代理启动器中已保存的 HTTP_PROXY / HTTPS_PROXY / ALL_PROXY / NO_PROXY。两者是独立选项，不是二选一，不会删除或改写原有指令或外部 codex-purge 配置。
+「启动此配置」会将已核对的配置目录作为子进程的 CODEX_HOME；默认勾选「使用已保存的代理」，同时传入代理启动器中已保存的 HTTP_PROXY / HTTPS_PROXY / ALL_PROXY / NO_PROXY。两者是独立选项，不是二选一，不会删除或改写原有指令或外部 codex-purge 配置。
 
 启动必须再次确认，后端在关闭旧会话之前重新核对安装、配置版本和代理设置。未保存的编辑会阻止启动。取消确认不会重启 Codex。取消勾选仅移除子进程中的 Guard 代理变量，不改变系统代理。启动回执分别记录配置目录和是否注入代理，不能把未启用代理的会话显示为代理启动。
 
 仅「保存配置」仍不会重启；只有明确确认「启动此配置」才会替换已验证的现有会话。外部受管配置虽禁止写入，但允许按原样启动并同时使用代理。
 
-本地重新打包可运行 `npm run package:local`：输出独立的 EXE、NSIS、MSI、便携 ZIP 与校验文件，位于 release-artifacts/local-<版本>-<时间>。本地包不生成自动更新签名，也不修改正式发布的公钥配置。
+Windows 本地重新打包可运行 `npm run package:local`：输出独立的 EXE、NSIS、MSI、便携 ZIP 与校验文件，位于 release-artifacts/local-<版本>-<时间>。本地包不生成自动更新签名，也不修改正式发布的公钥配置。
+
+## macOS
+
+- 在「代理」中可选择 `ChatGPT.app` 或 `Codex.app`。自动发现会检查系统与用户的「应用程序」目录、当前用户的运行实例，以及 macOS 根据应用标识 `com.openai.codex` 找到的安装。
+- 在所选应用的 `Contents/Resources` 内依次查找 `codex-cli/CodexCLI.app/Contents/MacOS/codex`、`codex-cli/bin/codex`、`codex`。兼容性检查在临时目录运行内置 CLI。
+- 可在「启动配置」中使用系统文件选择器选取目录。启动时目录必须已存在，也可先通过保存配置创建目录。单独点击「代理」中的启动按钮不会指定该目录。
+- 代理变量以大写和小写两种形式传入子进程。进程管理只针对路径匹配的本用户桌面主程序。退出请求超时会中止重启。
+- 配置快照在 `~/Library/Application Support/Codex Guard/desktop-config/` 中按目录与操作分别保存。替换现有配置会保留文件权限，新文件仅供当前用户读写。
 
 ## 使用范围
 
-- 自动复用代理启动器的桌面安装发现和手动路径选择，定位同一安装的 `resources/codex.exe`。
+- 自动复用代理启动器的桌面安装发现和手动路径选择，定位同一安装的内置 CLI（Windows 上为 `resources/codex.exe`）。
 - 配置目录按手动选择、Guard 继承的 `CODEX_HOME`、当前用户 `.codex` 依次确定。界面明确显示来源，**不声称它就是运行中桌面的实际数据目录**。
 - 仅编辑用户配置中的 `developer_instructions`、`model_reasoning_effort`、`approval_policy`、`sandbox_mode`。未明确选择的项、项目文件、提供商凭据和其他表保持不变。
 - 同一配置目录可能供 CLI 和桌面端共用。不会创建或接管全局 shim，不修改 WindowsApps、app.asar、Codex 二进制或项目 AGENTS.md。
@@ -23,7 +31,7 @@
 
 ## 状态证据
 
-1. **实例**：使用当前 Windows 会话的已验证进程路径和桌面安装定位，不按进程名认定同一实例。不能读取的进程单独计数。
+1. **实例**：依据桌面安装和进程路径识别实例。Windows 限当前会话，Mac 限当前用户。
 2. **文件**：区分缺失、格式错误、无法读取、外部受管；不把错误当成健康。
 3. **引擎兼容性**：由选中安装的内置 CLI，在临时 CODEX_HOME 中执行 `initialize` / `config/read`。只复制四个允许的配置项（高级值也参与类型检查），字符串值逐项读回比较；不复制其他配置项、凭据、登录、MCP、插件、提供商或其他用户目录内容。清空继承环境中的 API 密钥与代理。
 4. **会话**：检测结果始终包含 `active_session_verified: false`。不发起 `thread/start` / `turn/start`，不以「配置可读取」推断模型请求、当前桌面会话或云端任务已生效。项目层和会话层覆盖不在此用户配置兼容性断言范围内。
@@ -34,7 +42,7 @@
 
 应用和恢复均需独立预览与确认。后端重新确认目标 CLI 身份（路径、大小、修改时间）和原文件 SHA-256，兼容性检查后再次验证目标，并在最终提交前重新检查文件版本。
 
-`%LOCALAPPDATA%\CodexBootGuard\desktop-config\<目录标识>\<操作编号>\` 下保存：
+Windows 在 `%LOCALAPPDATA%\CodexBootGuard\desktop-config\<目录标识>\<操作编号>\` 下保存：
 
 - `entry.json`：操作类型、目标目录、变更键、前后哈希、`prepared` / `committed` 阶段。
 - `before.toml` / `after.toml`：存在时保存原始字节；文件缺失与空文件分别记录。
@@ -52,6 +60,19 @@
 备份可能含原文件中的敏感信息，仅留在当前用户本机数据目录，不自动上传或导出。
 
 ## 测试
+
+macOS 默认使用 Chrome 运行界面测试。下面的命令会运行真实内置 CLI 的隔离检查和配置往返测试。进程启停测试使用临时构建的测试应用，不会关闭已安装的 Codex。若内置 CLI 路径不同，请使用「启动配置」显示的路径。
+
+```sh
+npm ci
+npm run build
+npm run test:ui
+export GUARD_TEST_CODEX_CLI="/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+cargo test --manifest-path src-tauri/Cargo.toml --lib -- --include-ignored
+./script/build_and_run.sh --verify
+```
+
+Windows 测试命令如下。
 
 ```powershell
 npm ci

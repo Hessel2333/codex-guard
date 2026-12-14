@@ -101,7 +101,7 @@ impl Drop for ChildGuard {
 fn command(cli: &Path, home: &Path) -> Command {
     let mut command = Command::new(cli);
     command.current_dir(home).env_clear();
-    // Only the OS variables necessary to start a native Windows executable.
+    // Only pass the OS variables needed by the isolated CLI.
     for key in [
         "SystemRoot",
         "WINDIR",
@@ -219,9 +219,7 @@ pub fn verify(cli: &Path, bytes: Option<&[u8]>) -> Result<Evidence, AppError> {
         }
     }
     fixture["analytics"]["enabled"] = toml_edit::value(false);
-    let home = tempfile::Builder::new()
-        .prefix("codex-guard-engine-")
-        .tempdir()
+    let home = super::temp_dir("codex-guard-engine-")
         .map_err(|e| err("DESKTOP_ENGINE", "无法创建隔离检测目录", e))?;
     storage::atomic_write(
         &home.path().join("config.toml"),

@@ -97,6 +97,15 @@ pub struct OperationResult {
     pub verification: Probe,
 }
 
+// Resolve only the OS-managed temp root (e.g. /var -> /private/var).
+// User-selected paths still have strict no-symlink validation.
+pub(crate) fn temp_dir(prefix: &str) -> std::io::Result<tempfile::TempDir> {
+    let root = std::env::temp_dir();
+    #[cfg(target_os = "macos")]
+    let root = root.canonicalize()?;
+    tempfile::Builder::new().prefix(prefix).tempdir_in(root)
+}
+
 pub fn normalize_home(input: &Path) -> Result<PathBuf, AppError> {
     if !input.is_absolute()
         || input.parent().is_none()
@@ -156,17 +165,17 @@ fn home(selection: &Selection) -> Result<(PathBuf, &'static str), AppError> {
     if let Some(value) = std::env::var_os("CODEX_HOME").filter(|s| !s.is_empty()) {
         return Ok((normalize_home(Path::new(&value))?, "environment"));
     }
-    let profile = std::env::var_os("USERPROFILE").ok_or_else(|| {
+    #[cfg(target_os = "macos")]
+    let profile = proxy::macos::user_home()?;
+    #[cfg(windows)]
+    let profile = std::env::var_os("USERPROFILE").map(PathBuf::from).ok_or_else(|| {
         err(
             "DESKTOP_HOME",
             "无法确认当前用户目录",
             "请手动选择 Codex 配置目录。",
         )
     })?;
-    Ok((
-        normalize_home(&PathBuf::from(profile).join(".codex"))?,
-        "default",
-    ))
+    Ok((normalize_home(&profile.join(".codex"))?, "default"))
 }
 fn context(selection: &Selection) -> Result<(Store, &'static str), AppError> {
     let (home, source) = home(selection)?;
@@ -176,6 +185,9 @@ fn target() -> Result<Target, AppError> {
     let state = proxy::desktop_instance()?;
     let exe = fs::canonicalize(&state.executable)
         .map_err(|e| err("DESKTOP_IDENTITY", "无法确认桌面程序路径", e))?;
+    #[cfg(target_os = "macos")]
+    let cli = proxy::macos::bundled_cli(&exe)?;
+    #[cfg(windows)]
     let cli = exe
         .parent()
         .ok_or_else(|| err("DESKTOP_IDENTITY", "桌面程序路径无效", exe.display()))?
@@ -203,8 +215,8 @@ fn target() -> Result<Target, AppError> {
     let identity = config::digest(
         format!(
             "{}|{}|{}|{modified}|{}|{desktop_modified}",
-            exe.to_string_lossy().to_lowercase(),
-            cli.to_string_lossy().to_lowercase(),
+            exe.display(),
+            cli.display(),
             meta.len(),
             desktop_meta.len()
         )
@@ -213,6 +225,9 @@ fn target() -> Result<Target, AppError> {
     Ok(Target {
         executable: exe.to_string_lossy().into_owned(),
         cli_path: cli.to_string_lossy().into_owned(),
+        #[cfg(target_os = "macos")]
+        desktop_version: proxy::macos::desktop_version(&exe),
+        #[cfg(windows)]
         desktop_version: crate::windows::package()
             .ok()
             .flatten()
@@ -415,6 +430,14 @@ pub fn launch(request: LaunchRequest) -> Result<proxy::LaunchReceipt, AppError> 
         Some(Path::new(&target.executable)),
         || {
             check_target(&request.target_identity)?;
+            #[cfg(target_os = "macos")]
+            if !store.home.is_dir() {
+                return Err(err(
+                    "DESKTOP_HOME",
+                    "找不到配置目录，请选择已有目录或先保存配置",
+                    store.home.display(),
+                ));
+            }
             let bytes = store.current()?;
             if config::revision(bytes.as_deref()) != request.revision {
                 return Err(err(
@@ -548,7 +571,7 @@ mod tests {
     }
     #[test]
     fn path_validation_does_not_create_selected_directories() {
-        let temp = tempfile::tempdir().unwrap();
+        let temp = temp_dir("guard-home-").unwrap();
         let home = temp.path().join("new/nested");
         assert!(normalize_home(&home).is_ok());
         assert!(!home.exists());
@@ -564,7 +587,7 @@ mod tests {
     fn real_desktop_transaction_roundtrip() {
         let expected_cli =
             std::env::var_os("GUARD_TEST_CODEX_CLI").expect("GUARD_TEST_CODEX_CLI is required");
-        let temp = tempfile::tempdir().unwrap();
+        let temp = temp_dir("guard-home-").unwrap();
         let data = temp.path().join("guard-data");
         proxy::TEST_STATE.with(|s| *s.borrow_mut() = Some(data));
         struct Reset;

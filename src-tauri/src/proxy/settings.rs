@@ -74,7 +74,7 @@ impl ProxySettings {
                 return Err(failure(
                     "INVALID_APP_PATH",
                     "Invalid desktop executable path",
-                    "Use an absolute Windows path without quotes or control characters.",
+                    "请填写完整路径，不要包含引号或换行符。",
                 ));
             }
         }
@@ -124,6 +124,10 @@ pub fn save_settings(mut settings: ProxySettings) -> Result<ProxySettings, AppEr
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty());
     settings.validate()?;
+    #[cfg(target_os = "macos")]
+    if settings.app_path.is_some() {
+        super::macos::discover(&settings, &[])?;
+    }
     let _lock = lock("proxy-operation.lock")?;
     write_json(&data_dir()?.join("proxy-settings.json"), &settings)?;
     super::log(

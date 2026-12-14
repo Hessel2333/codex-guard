@@ -1,14 +1,42 @@
 # Codex Guard
 
-Windows 10 / Windows 11 的 Codex 启动健康检测与代理启动工具。
+Codex Guard 可以在 macOS 和 Windows 上管理 Codex 的启动配置和代理。Windows 10 / 11 还支持安装诊断、启动路径修复。两个平台均支持应用内更新。
 
-应用名为 **Codex Guard**，npm/Cargo 包名及 EXE 文件名统一为 `codex-guard`。应用标识 `com.codexbootguard.desktop` 和 `%LOCALAPPDATA%\CodexBootGuard` 数据目录保留，以兼容已有配置与日志。
+应用标识为 `com.codexbootguard.desktop`。Windows 继续使用 `%LOCALAPPDATA%\CodexBootGuard`，兼容已有配置与日志。
 
-技术栈：Tauri 2、React、TypeScript、Vite、Rust。当前版本 **0.5.2**。
+技术栈：Tauri 2、React、TypeScript、Vite、Rust。Mac 版 **0.5.3**，Windows 版 **0.5.2**。
 
-## 已实现
+## 在 Mac 上使用
 
-### 启动健康检测
+[下载 Mac 版（Apple 芯片）](https://github.com/Hessel2333/codex-guard/releases/download/v0.5.3-macos/Codex-Guard-0.5.3-macos-arm64.zip) · [查看版本说明和 SHA-256 校验文件](https://github.com/Hessel2333/codex-guard/releases/tag/v0.5.3-macos)
+
+解压后把 **Codex Guard.app** 拖入「应用程序」目录再打开。当前版本使用本地签名，未经过 Apple 公证，macOS 可能会阻止首次打开。也可以在本机从源码构建。
+
+**设置 → 应用更新** 支持手动检查和自动检查。默认启动时检查一次，运行期间每 6 小时检查一次。发现更新后会显示版本说明，确认后才会下载安装。Guard 会校验更新包签名，安装后重启自身，保留 Codex 会话。Mac 版 0.5.2 的本地试用包需要手动替换一次。
+
+### 从源码构建
+
+首次构建需安装 Xcode 命令行工具、Node.js、npm 和 Rust。进入项目根目录运行以下命令，脚本会构建并打开本地签名的应用。
+
+```sh
+./script/build_and_run.sh --verify
+```
+
+以后可直接打开 `src-tauri/target/release/bundle/macos/Codex Guard.app`。签名与后续发布流程见 [Mac 版更新说明](docs/release-signing.md#macos)。
+
+### 使用启动配置和代理
+
+1. 打开「代理」，确认 HTTP / HTTPS、ALL_PROXY 和绕过代理的地址。默认使用本机 7890 端口。可以点「检查代理端口」分别测试两处 TCP 连接，改动后点「保存设置」。端口连通并不能确认代理协议、认证或外网访问成功。
+2. 打开「启动配置」，核对配置目录（通常是 `~/.codex`）。需要独立配置时，可在「选择其他配置目录」中选择已有文件夹。新目录可能需要重新登录。更改指令或运行偏好后先预览，确认后才写入并备份。
+3. 在「启动配置」中勾选「使用已保存的代理」，点击「启动此配置」即可同时指定配置目录和代理。只需用代理启动时，也可直接在「代理」页操作。启动或重启可能中断现有任务，请在确认前保存工作。
+
+Guard 自动查找包含 Codex 的 `ChatGPT.app` 和旧版 `Codex.app`。找不到时可在「代理」里手动选择。仅管理当前用户、与所选应用主程序路径匹配的进程。退出前复核进程启动时间，不直接结束独立 CLI 或辅助进程。若桌面应用无法正常退出，Guard 会提示手动处理。
+
+Mac 版同时设置大小写两套代理变量，仅传给新进程。取消勾选会从子进程环境移除这两套变量。系统代理保持不变。使用旧版启动器的用户可以在「代理」查看其日志，Guard 不执行或自动导入旧版的 `config.env`。
+
+## 功能说明
+
+### 启动健康检测（Windows）
 
 - 原生 Windows PackageManager 查询当前用户 OpenAI.Codex，按四段数字版本选择最新 main package。
 - 查看安装位置、PackageFullName、PackageFamilyName、bundled CLI 大小/修改时间/可读性及可获取的文件版本。
@@ -17,15 +45,15 @@ Windows 10 / Windows 11 的 Codex 启动健康检测与代理启动工具。
 
 ### 桌面配置管理
 
-「桌面配置」页面可核对桌面程序、内置引擎和配置目录，编辑用户级自定义指令、推理强度、操作确认与文件访问范围。先预览，再使用同一安装的内置 app-server 进行隔离兼容性检查；确认后自动备份并写入，不要求额外安装 Node.js 或 npm CLI。
+「桌面配置」（Mac 上为「启动配置」）页面可核对桌面程序、内置引擎和配置目录，编辑用户级自定义指令、推理强度、操作确认与文件访问范围。先预览，再使用同一安装的内置 app-server 进行隔离兼容性检查；确认后自动备份并写入，不要求额外安装 Node.js 或 npm CLI。
 
-「启动此配置」支持同时勾选「使用已保存的代理」：所选 CODEX_HOME 与代理环境一起传入新进程，现有指令配置保持原样。配置与代理不是二选一；实际重启前会单独确认。`npm run package:local` 可生成本地 EXE、安装包和便携 ZIP，不需要自动更新签名私钥。
+「启动此配置」支持同时勾选「使用已保存的代理」：所选 CODEX_HOME 与代理环境一起传入新进程，现有指令配置保持原样。配置与代理不是二选一；实际重启前会单独确认。Windows 上运行 `npm run package:local` 可生成本地 EXE、安装包和便携 ZIP，不需要自动更新签名私钥。
 
 支持逐项恢复、原文件字节级恢复、保留无关编辑、冲突拒绝和中断快照诊断。重复应用不覆盖已有状态。不会修改桌面安装包、全局启动器或项目 AGENTS.md；外部 codex-purge 受管块不会被静默接管。配置目录可能与 CLI 共用，界面会明确提示。
 
 兼容性检查不调用模型、不证明运行中会话或云端任务已生效，也不会自动重启 Codex。实现边界、备份位置和测试命令见[桌面配置管理](docs/desktop-configuration.md)。
 
-### 一键修复启动路径（0.3.0）
+### 一键修复启动路径（Windows）
 
 运行概览提示“建议修复启动路径”时，点击“一键修复路径”，确认旧路径和目标路径后，将当前用户 `HKCU\Environment\CODEX_CLI_PATH` 持久化为最新已安装 Codex 的内置 CLI 路径。无需管理员权限。
 
@@ -33,7 +61,7 @@ Windows 10 / Windows 11 的 Codex 启动健康检测与代理启动工具。
 
 修复不会关闭 Codex；已运行的 Codex 和终端需重新打开，必要时注销后登录。路径已经正确时无需修复。代理启动仍可为新进程单独提供正确路径。
 
-### Proxy Launcher
+### Proxy Launcher（Windows）
 
 已把 `D:\Codes\codex\_proxy` 原有脚本功能移入 Tauri 应用的 **Proxy Launcher** 页面，使用 Rust / Windows 原生 API 实现。原目录保持不变，运行新应用不依赖该目录或 PowerShell 脚本。
 
@@ -67,6 +95,10 @@ NO_PROXY                 = localhost,127.0.0.1,::1
 
 ## 数据和日志
 
+macOS 使用 `~/Library/Application Support/Codex Guard/` 保存代理设置（`proxy-settings.json`）、日志（`proxy.log`）、启动记录和配置备份（`desktop-config/`）。代理地址中的密码会随设置保存在本机文件中。旧日志 `~/Library/Logs/codex-proxy-launcher.log` 仅供查看，分享日志前请检查敏感信息。
+
+Windows 使用以下路径。
+
 ```text
 %LOCALAPPDATA%\CodexBootGuard\proxy-settings.json
 %LOCALAPPDATA%\CodexBootGuard\proxy.log
@@ -78,7 +110,7 @@ NO_PROXY                 = localhost,127.0.0.1,::1
 
 日志每次读取最近 64 KiB；新日志超过 512 KiB 时轮转。应用操作使用跨进程文件锁，JSON 先写临时文件再替换。新日志不记录代理密码。
 
-## 下载和安装
+## Windows 下载和安装
 
 ### 应用更新（0.4.0）
 
@@ -97,7 +129,7 @@ NO_PROXY                 = localhost,127.0.0.1,::1
 
 支持 Windows 10 / Windows 11。当前发布文件未进行代码签名。
 
-## 运行和构建
+## Windows 运行和构建
 
 直接运行：`src-tauri\target\release\codex-guard.exe`。
 
@@ -155,7 +187,7 @@ Remove-Item Env:GUARD_EXE
 
 `test:native` 使用独立 WebView2 测试目录和临时 CDP 端口 19327。它读取本机真实状态、验证拒绝未确认命令并取消启动确认框，不结束真实 Codex。代理启动/重启/停止的原生生命周期由 Rust 测试在临时目录中的小程序验证；Windows .lnk 快捷方式也在临时目录验证，不改真实桌面。
 
-项目 `.npmrc` 使用 PowerShell 运行 npm scripts，避免本机 npm/cmd shim 异常。所有系统逻辑位于 `src-tauri`，React 不拼接或执行 PowerShell。
+项目使用各平台默认的 npm 脚本环境。Windows 发布脚本显式调用 PowerShell。所有系统逻辑位于 `src-tauri`，React 不拼接或执行 PowerShell。
 
 ## 代码结构
 

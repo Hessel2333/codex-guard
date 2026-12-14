@@ -200,7 +200,12 @@ select { padding: 9px 12px; border-radius: 6px; border: 1px solid var(--border);
 .update-toggle { display: flex; align-items: center; gap: 10px; margin: 14px 0; }
 .update-toggle input { width: 16px; height: 16px; }
 .release-notes { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; max-height: 32vh; overflow-y: auto; margin: 16px 0; }
-.update-error { color: #b42318; overflow-wrap: anywhere; }
+.update-error { color: var(--danger); overflow-wrap: anywhere; }
+.update-settings h3 { margin: 0; font-size: 16px; }
+.update-settings .section-heading { margin-bottom: 12px; }
+.update-settings .settings-note { margin: 6px 0 12px; }
+.update-settings .update-available h4 { margin: 16px 0 8px; }
+.update-settings .update-available .release-notes { margin-top: 0; font-size: 14px; }
 .update-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .update-settings progress { width: 100%; }
 .update-settings .card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
@@ -251,3 +256,18 @@ select { padding: 9px 12px; border-radius: 6px; border: 1px solid var(--border);
   .desktop-history li { align-items: flex-start; flex-direction: column; gap: 10px; }
   .desktop-history time { display: block; margin: 6px 0 0; }
 }
+
+.mac, .mac :is(button, select, input, textarea) { font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif; }
+.mac :is(code, .log-view, .proxy-form input) { font-family: ui-monospace, Menlo, monospace; }
+.mac-app-path { display: grid; gap: 8px; }
+.mac-app-path > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mac-app-path input { flex: 1 1 240px; }
+.mac .proxy-form { min-width: 0; }
+.mac .desktop-scope.warning { color: var(--warning); }
+.mac .desktop-scope.success { color: var(--success); }
+.mac .proxy-page .page-heading > p { color: var(--muted); font-size: 13px; line-height: 1.6; }
+.mac .desktop-location .proxy-actions { margin-top: 10px; }
+.mac .desktop-launch-options { margin-top: 14px; }
+.mac .proxy-session .status-dot { width: 12px; height: 12px; }
+.mac .tabs button, .mac .sidebar-bottom button { font-weight: 500; }
+.mac button:disabled { cursor: default; }

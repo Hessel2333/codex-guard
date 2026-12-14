@@ -1,6 +1,7 @@
-use super::{failure, same_path};
+#[cfg(test)]
+use super::is_from_launcher;
+use super::{failure, same_path, ProxyProcess};
 use crate::error::AppError;
-use serde::Serialize;
 use std::{path::Path, time::Duration};
 use windows::{
     core::{BOOL, PWSTR},
@@ -29,17 +30,6 @@ impl Drop for Handle {
             let _ = CloseHandle(self.0);
         }
     }
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct ProxyProcess {
-    pub pid: u32,
-    pub parent_pid: u32,
-    pub name: String,
-    pub path: Option<String>,
-    pub started_unix_ms: Option<u64>,
-    pub managed: bool,
-    pub error: Option<String>,
 }
 
 fn image(handle: HANDLE) -> Result<String, AppError> {
@@ -157,23 +147,6 @@ pub fn mark_managed(processes: &mut [ProxyProcess], exe: &Path) {
                 || under_directory(Path::new(p), &directory.join("resources"))
         }) && process.started_unix_ms.is_some();
     }
-}
-
-pub fn is_from_launcher(candidate: &ProxyProcess, launcher_pid: u32, all: &[ProxyProcess]) -> bool {
-    let mut current = candidate;
-    for _ in 0..=all.len() {
-        if current.pid == launcher_pid || current.parent_pid == launcher_pid {
-            return true;
-        }
-        let Some(parent) = all.iter().find(|p| p.pid == current.parent_pid) else {
-            return false;
-        };
-        if parent.started_unix_ms > current.started_unix_ms {
-            return false;
-        }
-        current = parent;
-    }
-    false
 }
 
 unsafe extern "system" fn close_window(hwnd: HWND, parameter: LPARAM) -> BOOL {

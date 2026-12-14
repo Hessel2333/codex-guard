@@ -1,3 +1,4 @@
+import { chooseMacPath, isMac, proxyTitle } from '../lib/platform';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { appError } from '../lib/api';
 import { applyDesktop, desktopKeys, desktopStatus, launchDesktop, previewDesktop, previewDesktopRestore, restoreDesktop, verifyDesktop, type DesktopEdit, type DesktopKey, type DesktopPreview, type DesktopProbe, type DesktopSelection, type DesktopStatus, type DesktopLaunchRequest } from '../lib/desktop-api';
@@ -20,8 +21,9 @@ function ErrorNotice({ error }: { error: AppError }) {
 }
 type Pending = { preview: DesktopPreview; edits: DesktopEdit[]; selection: DesktopSelection };
 
-export function DesktopConfig({ refreshKey, onBusyChange, onDirtyChange }: { refreshKey: number; onBusyChange: (busy: boolean) => void; onDirtyChange: (dirty: boolean) => void }) {
-  const [selection, setSelection] = useState<DesktopSelection>({ home: null });
+export function DesktopConfig({ refreshKey, selection, setSelection, useProxy, setUseProxy, onBusyChange, onDirtyChange }: {
+  useProxy: boolean; setUseProxy: (value: boolean) => void;
+  selection: DesktopSelection; setSelection: (selection: DesktopSelection) => void; refreshKey: number; onBusyChange: (busy: boolean) => void; onDirtyChange: (dirty: boolean) => void }) {
   const [homeDraft, setHomeDraft] = useState('');
   const [nextSelection, setNextSelection] = useState<DesktopSelection | null>(null);
   const [status, setStatus] = useState<DesktopStatus | null>(null);
@@ -31,7 +33,6 @@ export function DesktopConfig({ refreshKey, onBusyChange, onDirtyChange }: { ref
   const [busy, setBusy] = useState('');
   const [proof, setProof] = useState<DesktopProbe | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
-  const [useProxy, setUseProxy] = useState(true);
   const [launchPlan, setLaunchPlan] = useState<{ request: DesktopLaunchRequest; executable: string; processCount: number } | null>(null);
   const working = useRef(false);
   const mounted = useRef(true);
@@ -51,7 +52,7 @@ export function DesktopConfig({ refreshKey, onBusyChange, onDirtyChange }: { ref
     catch (e) { if (mounted.current) setError(appError(e)); }
     finally { working.current = false; if (mounted.current) setBusy(''); }
   }, []);
-  useEffect(() => { void perform('正在读取桌面配置…', async () => { await load(); }); }, [load, perform, refreshKey]);
+  useEffect(() => { void perform('正在读取配置…', async () => { await load(); }); }, [load, perform, refreshKey]);
   const current = (key: DesktopKey) => status?.settings.find(setting => setting.key === key);
   const draft = (key: DesktopKey) => Object.prototype.hasOwnProperty.call(edits, key) ? edits[key] ?? null : current(key)?.value ?? null;
   const change = (key: DesktopKey, value: string | null) => { setEdits(previous => ({ ...previous, [key]: value })); setNotice(''); };
@@ -81,7 +82,7 @@ export function DesktopConfig({ refreshKey, onBusyChange, onDirtyChange }: { ref
     {notice && <div className="card operation-notice" role="status"><Icon name="check" />{notice}</div>}
     {error && <ErrorNotice error={error} />}
     <section className="card" aria-labelledby="desktop-instance-title">
-      <div className="section-heading"><h2 id="desktop-instance-title">桌面实例</h2><button disabled={!!busy || !status?.target || status.revision === null || !!status.config_error || dirty} onClick={() => void perform('正在检查内置引擎兼容性…', async () => {
+      <div className="section-heading"><h2 id="desktop-instance-title">{isMac ? 'Codex 桌面版' : '桌面实例'}</h2><button disabled={!!busy || !status?.target || status.revision === null || !!status.config_error || dirty} onClick={() => void perform('正在检查内置引擎兼容性…', async () => {
         if (status) { setProof(await verifyDesktop(selection, status)); setNotice('兼容性检查通过。运行中的会话和云端任务仍需单独确认。'); }
       })}>检查兼容性</button></div>
       {status?.target_error && <ErrorNotice error={status.target_error} />}
@@ -91,12 +92,18 @@ export function DesktopConfig({ refreshKey, onBusyChange, onDirtyChange }: { ref
         <div><dt>配置文件</dt><dd><code>{status ? pathLabel(status.config_path) : '正在读取…'}</code></dd></div>
       </dl>
       {status && <p className="desktop-scope">{status.target?.desktop_version ? `桌面版本 ${status.target.desktop_version} · ` : ''}{status.home_source === 'selected' ? '手动选择的目录' : status.home_source === 'environment' ? '来自 Guard 启动环境的目录' : '当前用户的默认目录'} · {status.target?.running_pids.length ?? 0} 个路径匹配的相关进程{status.target?.unverified_processes ? ` · ${status.target.unverified_processes} 个进程无法确认` : ''}</p>}
-      <details className="desktop-location"><summary>选择其他配置目录</summary><label htmlFor="desktop-home">Codex 配置目录</label><input id="desktop-home" value={homeDraft} onChange={e => setHomeDraft(e.target.value)} disabled={!!busy} spellCheck={false} placeholder="填写完整目录路径" /><div className="proxy-actions"><button disabled={!!busy || !homeDraft.trim()} onClick={() => switchSelection({ home: homeDraft.trim() })}>读取此目录</button><button disabled={!!busy} onClick={() => switchSelection({ home: null })}>使用自动选择</button></div></details>
-      <p className="desktop-scope">此目录可能同时供桌面端和 CLI 使用。尚未确认运行中的 Codex 是否使用此目录，请核对路径后再保存。</p>
+      <details className="desktop-location"><summary>选择其他配置目录</summary><label htmlFor="desktop-home">Codex 配置目录</label><input id="desktop-home" value={homeDraft} onChange={e => setHomeDraft(e.target.value)} disabled={!!busy} spellCheck={false} placeholder="填写完整目录路径" /><div className="proxy-actions">
+        {isMac && <button disabled={!!busy} onClick={async () => {
+          try {
+            const path = await chooseMacPath(true);
+            if (path) switchSelection({ home: path });
+          } catch (e) { setError(appError(e)); }
+        }}>选择文件夹…</button>}<button disabled={!!busy || !homeDraft.trim()} onClick={() => switchSelection({ home: homeDraft.trim() })}>读取此目录</button><button disabled={!!busy} onClick={() => switchSelection({ home: null })}>使用自动选择</button></div></details>
+      <p className="desktop-scope">桌面端和 CLI 可能共用此目录。请在保存前核对配置文件路径。</p>
       <div className="desktop-launch-options"><label><input type="checkbox" checked={useProxy} disabled={!!busy} onChange={e => setUseProxy(e.target.checked)} />使用已保存的代理</label><button className="primary-button" disabled={!!busy || dirty || !status?.target || !status.revision || !!status.config_error} onClick={() => {
         if (status?.target && status.revision) setLaunchPlan({ request: { selection: { home: status.home }, revision: status.revision, target_identity: status.target.identity, use_proxy: useProxy, confirmed: true }, executable: status.target.executable, processCount: status.target.running_pids.length });
       }}>启动此配置</button></div>
-      <p className="desktop-scope">当前目录中的指令配置会保留，代理可同时使用。代理地址取自「代理启动器」中已保存的设置；启动前请先保存配置修改。</p>
+      <p className="desktop-scope">代理地址取自「{proxyTitle}」中已保存的设置。启动前请先保存配置修改。</p>
     </section>
     <section className="card" aria-labelledby="desktop-diagnostics-title">
       <div className="section-heading"><h2 id="desktop-diagnostics-title">配置状态</h2><span className="muted">{verified ? proof.evidence.cli_version : '尚未完成兼容性检查'}</span></div>
