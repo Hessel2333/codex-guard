@@ -1,11 +1,11 @@
 {
-  "version": "0.5.3",
-  "notes": "Mac 版新增启动配置与代理管理，支持选择配置目录、检查代理端口和同时启动。\n可在设置中检查更新、查看版本说明并确认安装。默认在启动时和每 6 小时检查一次。\n切换页面时保留所选配置目录和代理选项，离开前提醒保存修改。",
-  "pub_date": "2026-12-14T00:24:13.169Z",
+  "version": "0.5.4",
+  "notes": "启动配置新增指令增强，可在原有指令后附加执行验证、故障排查或代码审查预设。\n新增会话生效检测，可对照本地会话记录核对指令、推理强度、操作确认和文件访问范围。\nMac 版新增「诊断与修复」，可清理操控结束后残留的虚拟指针，也可开启退出 Codex 后自动清理。\n可在「设置 → Codex 侧边栏」开启按最近对话活动自动排列项目，保留置顶项目和自定义分区。",
+  "pub_date": "2026-12-15T06:37:52.719Z",
   "platforms": {
     "darwin-aarch64": {
-      "url": "https://github.com/Hessel2333/codex-guard/releases/download/v0.5.3-macos/Codex-Guard-0.5.3-macos-arm64.app.tar.gz",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTYVhOQ1BhM2FmZC82dUU0RFQ5UUNoNnpTVUt0UmlFQWttcEorU0ZDbDkyNE5TRTdDNGx3S2RLVEJJSUpaQkVUQlpsYjljUXFqd0w4bWJXbjFFeHFxY2ZYRmZHV0NYTnd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MjA3ODUzCWZpbGU6Q29kZXgtR3VhcmQtMC41LjMtbWFjb3MtYXJtNjQuYXBwLnRhci5negpseHVxMlJ1S0g3ZTRJazV4Q2NmY2pUNlFtbDZnR016QlhNQTdZVjFGeEg3YlFVNVlvME9nRTVxS1Y0OTVqNHI5VDhKYm1aUGExWkpyRml5cGQvdDhDZz09Cg=="
+      "url": "https://github.com/Hessel2333/codex-guard/releases/download/v0.5.4-macos/Codex-Guard-0.5.4-macos-arm64.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTYVhOQ1BhM2FmZDZKc1p3TXVwdEw3SHVlaGw0UVUvWTBMQS9ZdFlrWXYrTUtrRW40dW83UlhZR2QrdjV3N1V0ekJoM1VvOVVxSm1kcU15YzA2TmtwRW0zejQ4TjNoOVFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzE2NjcyCWZpbGU6Q29kZXgtR3VhcmQtMC41LjQtbWFjb3MtYXJtNjQuYXBwLnRhci5negpIYkxBUGcvVjRSOW9WbjlWclkyV2lVZEQ3dkpkU2ptc0cxKzBOV2IwMTVkeC9DbjRueElwQTk5T0s4ZUFHVEx5bFhyQXpyR1JnSVFxRDZuWlpZTy9EZz09Cg=="
     }
   }
 }
