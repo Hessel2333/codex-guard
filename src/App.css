@@ -223,6 +223,21 @@ select { padding: 9px 12px; border-radius: 6px; border: 1px solid var(--border);
 .desktop-checks { display: grid; gap: 0; }
 .desktop-checks > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 18px; padding-block: 12px; border-top: 1px solid var(--border); font-size: 13px; line-height: 1.6; }
 .desktop-checks dd { overflow-wrap: anywhere; }
+.session-check { border-top: 1px solid var(--border); padding-top: 16px; margin-top: 5px; }
+.session-check h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.session-check .desktop-scope, .instruction-profile .desktop-scope { margin-top: 6px; }
+.session-controls { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.session-picker { margin-top: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.session-picker select { width: 100%; min-width: 0; text-overflow: ellipsis; }
+.session-picker summary { color: var(--accent); cursor: pointer; font-size: 13px; }
+.session-picker form { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.session-picker input { min-width: 0; flex: 1 1 240px; background: var(--inset); color: var(--text); font: inherit; font-size: 13px; border: 1px solid var(--border); border-radius: 7px; padding: 10px; }
+.session-result { margin-top: 12px; }
+.session-result dl { margin-top: 8px; }
+.session-result dd span { margin-left: 8px; font-size: 12px; }
+.instruction-profile { margin-bottom: 16px; padding: 14px; border: 1px solid var(--border); border-radius: 8px; }
+.instruction-profile label { font-size: 14px; font-weight: 500; }
+.instruction-profile select { min-width: 146px; max-width: 100%; }
 .desktop-warning { border-left: 3px solid var(--warning); padding: 8px 12px; margin-block: 12px; font-size: 13px; line-height: 1.75; }
 .desktop-editor { border: 0; padding: 0; margin: 0; min-width: 0; }
 .desktop-editor > label { display: block; font-size: 14px; margin-bottom: 10px; }
@@ -271,3 +286,34 @@ select { padding: 9px 12px; border-radius: 6px; border: 1px solid var(--border);
 .mac .proxy-session .status-dot { width: 12px; height: 12px; }
 .mac .tabs button, .mac .sidebar-bottom button { font-weight: 500; }
 .mac button:disabled { cursor: default; }
+
+/* Sidebar sorting follows the same settings layout and theme as updates. */
+.sidebar-sort input { accent-color: var(--accent); }
+.sidebar-sort .sort-on { color: var(--success); }
+.sidebar-sort .sort-home { margin: 8px 0 0; font-size: 12px; overflow-wrap: anywhere; color: var(--muted); }
+.sidebar-sort summary { cursor: pointer; color: var(--accent); font-size: 13px; line-height: 1.8; }
+.sidebar-sort .card-actions { margin-top: 12px; }
+.sidebar-sort .card-actions button { padding: 7px 12px; min-height: 34px; font-size: 13px; }
+.sidebar-sort .card-actions button:last-child { color: var(--accent); }
+.sort-preview { margin-top: 8px; padding: 4px 12px; border-radius: 8px; background: var(--inset); }
+.sort-preview ol { margin: 0; padding: 0; max-height: 185px; overflow: auto; }
+.sort-preview li { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; padding: 9px 0; font-size: 13px; }
+.sort-preview li + li { border-top: 1px solid var(--border); }
+.sort-preview li > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sort-preview li > :last-child { font-size: 12px; flex-shrink: 0; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+.cursor-result { display: flex; align-items: center; gap: 18px; }
+.cursor-result h3 { font-size: 20px; font-weight: 550; line-height: 1.4; margin: 0; }
+.cursor-result .session-detail { margin-top: 5px; }
+.cursor-result button { flex: none; margin-left: auto; }
+.cursor-symbol { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 13px; background: var(--active); color: var(--accent); }
+.cursor-symbol svg { width: 27px; height: 27px; }
+.cursor-auto .update-toggle { font-size: 14px; margin-bottom: 8px; }
+.cursor-auto input { accent-color: var(--accent); }
+.cursor-error { color: var(--danger); font-size: 14px; line-height: 1.6; margin-top: 16px; }
+@media (max-width: 900px) {
+  .cursor-result { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; }
+  .cursor-result button { grid-column: 2; justify-self: start; margin: 0; }
+  .cursor-result h3 { font-size: 17px; }
+  .cursor-symbol { width: 40px; height: 40px; align-self: start; }
+}

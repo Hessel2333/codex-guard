@@ -154,7 +154,7 @@ pub fn discover(settings: &ProxySettings, processes: &[ProxyProcess]) -> Result<
     })
 }
 
-fn pid_info(pid: i32) -> Option<libc::proc_bsdinfo> {
+pub(crate) fn pid_info(pid: i32) -> Option<libc::proc_bsdinfo> {
     let mut details = std::mem::MaybeUninit::<libc::proc_bsdinfo>::uninit();
     let size = std::mem::size_of::<libc::proc_bsdinfo>() as i32;
     let bytes = unsafe {
@@ -173,9 +173,7 @@ fn pid_info(pid: i32) -> Option<libc::proc_bsdinfo> {
     Some(unsafe { details.assume_init() })
 }
 
-// Query the kernel for the executable and process birth time, never a substring
-// of argv. argv can include arbitrary paths, proxy credentials and user input.
-fn inspect(pid: i32) -> Option<ProxyProcess> {
+pub(crate) fn image_path(pid: i32) -> Option<PathBuf> {
     if pid <= 1 {
         return None;
     }
@@ -189,6 +187,70 @@ fn inspect(pid: i32) -> Option<ProxyProcess> {
             .ok()?
             .trim_end_matches('\0'),
     );
+    Some(path.to_owned())
+}
+
+// Ask only the selected desktop's bundled CLI children which rollouts are open.
+// Never enumerate processes' command lines, environments or network sockets.
+pub(crate) fn open_rollouts(roots: &[u32], cli: &Path, home: &Path) -> Vec<PathBuf> {
+    let mut queue: Vec<_> = roots.iter().map(|&pid| (pid as i32, 0)).collect();
+    let mut engines = Vec::new();
+    let mut remaining = 512usize;
+    while let Some((parent, depth)) = queue.pop() {
+        if remaining == 0 {
+            break;
+        }
+        remaining -= 1;
+        let mut pids = [0i32; 256];
+        let n = unsafe {
+            libc::proc_listchildpids(
+                parent,
+                pids.as_mut_ptr().cast(),
+                std::mem::size_of_val(&pids) as i32,
+            )
+        };
+        for &pid in pids.iter().take(n.max(0) as usize) {
+            if pid <= 1
+                || !pid_info(pid).is_some_and(|p| {
+                    p.pbi_ppid == parent as u32 && p.pbi_uid == unsafe { libc::geteuid() }
+                })
+            {
+                continue;
+            }
+            if image_path(pid).as_deref() == Some(cli) {
+                engines.push(pid.to_string());
+            } else if depth < 2 {
+                queue.push((pid, depth + 1));
+            }
+        }
+    }
+    if engines.is_empty() {
+        return Vec::new();
+    }
+    let root = home.join("sessions");
+    let Ok(files) = std::process::Command::new("/usr/sbin/lsof")
+        .args(["-nP", "-b", "-a", "-p", &engines.join(","), "-Fn0"])
+        .env_clear()
+        .output()
+    else {
+        return Vec::new();
+    };
+    files
+        .stdout
+        .split(|&c| c == 0)
+        .filter_map(|field| {
+            let s = std::str::from_utf8(field).ok()?.strip_prefix('n')?;
+            let path = Path::new(s);
+            (path.starts_with(&root) && s.ends_with(".jsonl")).then(|| path.to_owned())
+        })
+        .collect()
+}
+
+// Query the kernel for the executable and process birth time, never a substring
+// of argv. argv can include arbitrary paths, proxy credentials and user input.
+fn inspect(pid: i32) -> Option<ProxyProcess> {
+    let path = image_path(pid)?;
+    let path = path.as_path();
     let name = path.file_name()?.to_str()?;
     if !matches!(name, "ChatGPT" | "Codex") || bundle_for(path).is_none() {
         return None;

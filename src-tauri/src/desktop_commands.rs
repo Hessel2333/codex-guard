@@ -10,6 +10,27 @@ async fn worker<T: Send + 'static>(
         .await
         .map_err(|e| AppError::new("WORKER_FAILED", "桌面配置操作未完成", e.to_string()))?
 }
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn inspect_cursors() -> Result<desktop::cursors::Status, AppError> {
+    worker(desktop::cursors::inspect).await
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn clear_cursors(
+    revision: String,
+    confirmed: bool,
+) -> Result<desktop::cursors::Status, AppError> {
+    worker(move || desktop::cursors::clear(&revision, confirmed)).await
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn set_cursor_auto_cleanup(enabled: bool) -> Result<(), AppError> {
+    worker(move || desktop::cursors::set_automatic(enabled)).await
+}
 #[tauri::command]
 pub async fn launch_desktop_config(
     request: LaunchRequest,
@@ -52,10 +73,30 @@ pub async fn restore_desktop_config(
     worker(move || desktop::restore(request)).await
 }
 #[tauri::command]
+pub async fn inspect_desktop_session(
+    selection: Selection,
+    revision: String,
+    target_identity: String,
+    thread_id: Option<String>,
+) -> Result<desktop::sessions::Report, AppError> {
+    worker(move || {
+        desktop::sessions::inspect(selection, &revision, &target_identity, thread_id.as_deref())
+    })
+    .await
+}
+#[tauri::command]
 pub async fn verify_desktop_config(
     selection: Selection,
     revision: String,
     target_identity: String,
 ) -> Result<desktop::Probe, AppError> {
     worker(move || desktop::verify(selection, revision, target_identity)).await
+}
+
+#[tauri::command]
+pub async fn sidebar_sort(
+    selection: Selection,
+    action: desktop::sidebar::Action,
+) -> Result<desktop::sidebar::Status, AppError> {
+    worker(move || desktop::sidebar::run(selection, action)).await
 }

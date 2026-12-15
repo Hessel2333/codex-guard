@@ -70,7 +70,7 @@ try {
   expect(launchRejected.code).toBe('CONFIRMATION_REQUIRED');
   await page.getByRole('button', { name: '检查兼容性', exact: true }).click();
   await expect(page.getByText('常规配置项已通过隔离检查')).toBeVisible({ timeout: 25000 });
-  await expect(page.getByText('尚未验证；不能据此判断云端任务已生效')).toBeVisible();
+  await expect(page.getByRole('button', { name: '检测当前会话' })).toBeVisible();
   await page.getByLabel('自定义指令', { exact: true }).fill('仅用于 Codex Guard 原生预览测试');
   await page.getByRole('button', { name: '预览变更', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('原生测试工作偏好');

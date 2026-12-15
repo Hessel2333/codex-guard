@@ -4,11 +4,11 @@ Codex Guard 可以在 macOS 和 Windows 上管理 Codex 的启动配置和代理
 
 应用标识为 `com.codexbootguard.desktop`。Windows 继续使用 `%LOCALAPPDATA%\CodexBootGuard`，兼容已有配置与日志。
 
-技术栈：Tauri 2、React、TypeScript、Vite、Rust。Mac 版 **0.5.3**，Windows 版 **0.5.2**。
+技术栈：Tauri 2、React、TypeScript、Vite、Rust。Mac 版 **0.5.4**，Windows 版 **0.5.2**。
 
 ## 在 Mac 上使用
 
-[下载 Mac 版（Apple 芯片）](https://github.com/Hessel2333/codex-guard/releases/download/v0.5.3-macos/Codex-Guard-0.5.3-macos-arm64.zip) · [查看版本说明和 SHA-256 校验文件](https://github.com/Hessel2333/codex-guard/releases/tag/v0.5.3-macos)
+[下载 Mac 版（Apple 芯片）](https://github.com/Hessel2333/codex-guard/releases/download/v0.5.4-macos/Codex-Guard-0.5.4-macos-arm64.zip) · [查看版本说明和 SHA-256 校验文件](https://github.com/Hessel2333/codex-guard/releases/tag/v0.5.4-macos)
 
 解压后把 **Codex Guard.app** 拖入「应用程序」目录再打开。当前版本使用本地签名，未经过 Apple 公证，macOS 可能会阻止首次打开。也可以在本机从源码构建。
 
@@ -30,11 +30,29 @@ Codex Guard 可以在 macOS 和 Windows 上管理 Codex 的启动配置和代理
 2. 打开「启动配置」，核对配置目录（通常是 `~/.codex`）。需要独立配置时，可在「选择其他配置目录」中选择已有文件夹。新目录可能需要重新登录。更改指令或运行偏好后先预览，确认后才写入并备份。
 3. 在「启动配置」中勾选「使用已保存的代理」，点击「启动此配置」即可同时指定配置目录和代理。只需用代理启动时，也可直接在「代理」页操作。启动或重启可能中断现有任务，请在确认前保存工作。
 
-Guard 自动查找包含 Codex 的 `ChatGPT.app` 和旧版 `Codex.app`。找不到时可在「代理」里手动选择。仅管理当前用户、与所选应用主程序路径匹配的进程。退出前复核进程启动时间，不直接结束独立 CLI 或辅助进程。若桌面应用无法正常退出，Guard 会提示手动处理。
+Guard 自动查找包含 Codex 的 `ChatGPT.app` 和旧版 `Codex.app`。找不到时可在「代理」里手动选择。仅管理当前用户、与所选应用主程序路径匹配的进程。通过「代理」或「启动配置」退出前会复核进程启动时间，这两个页面不会直接结束独立 CLI 或辅助进程。若桌面应用无法正常退出，Guard 会提示手动处理。
 
 Mac 版同时设置大小写两套代理变量，仅传给新进程。取消勾选会从子进程环境移除这两套变量。系统代理保持不变。使用旧版启动器的用户可以在「代理」查看其日志，Guard 不执行或自动导入旧版的 `config.env`。
 
+### 清理残留指针（Mac 版）
+
+电脑或浏览器操控结束后，若屏幕上还留着额外的鼠标指针，打开 **诊断与修复**，点「刷新」。确认所有操控任务都已结束，再点「清理残留指针」。任务进行时也会显示虚拟指针，单凭数量无法判断任务是否已结束。
+
+- 手动清理会请求对应的电脑操控辅助服务退出，可能中断共享该服务的其他操作。Codex 和浏览器保持打开。清理后会重新检查。
+- 「退出 Codex 后自动清理残留指针」默认关闭。开启后，Guard 运行期间每 30 秒检查一次。仅当辅助服务的父进程已退出、未检测到相关客户端，且连续两次检查的可见指针相同时，才会尝试清理。Codex 仍打开时请使用手动清理。
+- 只识别当前用户的 OpenAI 签名服务拥有的可见指针窗口。Guard 不截屏，不读取对话。指针移动、进程更换、签名无法核验或存在多个目标服务时，清理会停止。未匹配的网页指针和系统鼠标不在处理范围内。
+
+## 指令增强与会话核对（Mac 版 0.5.4）
+
+在「启动配置」的「指令与运行配置」里选择预设，预览并保存。在新会话中发送消息后，点击「检测当前会话」，可查看最近一轮的自定义指令匹配情况、推理强度、操作确认和文件访问范围。多个会话同时打开时请核对项目和会话 ID。详见[检测范围与限制](docs/desktop-configuration.md#指令增强与会话生效检测)。
+
 ## 功能说明
+
+### 按对话活动排列项目
+
+在 Mac 版的 **设置 → Codex 侧边栏** 中开启「按最近对话活动自动排列项目」。Guard 运行时每 30 秒检查一次。最近有对话的本地项目排在前面，置顶项目、ChatGPT 项目和自定义分区保持原位。在 Codex 中改用手动排序后，Guard 会暂停自动调整。
+
+展开「查看活动顺序」可核对最近对话时间。Codex 可能缓存当前窗口的列表，若顺序未刷新，可在任务完成后重新打开 Codex。关闭开关会保留当前顺序，「恢复原顺序」会同时关闭自动排序。详见[排序与恢复](docs/desktop-configuration.md#侧边栏项目排序)。
 
 ### 启动健康检测（Windows）
 

@@ -1,5 +1,6 @@
-export function Icon({ name, className = '' }: { name: 'shield' | 'refresh' | 'settings' | 'chevron' | 'check' | 'close' | 'sliders' | 'network'; className?: string }) {
+export function Icon({ name, className = '' }: { name: 'shield' | 'refresh' | 'settings' | 'chevron' | 'check' | 'close' | 'sliders' | 'network' | 'cursor'; className?: string }) {
   const paths = {
+    cursor: <path d="m4 3 5 17 3.2-6.3 5.4 6.1 2.5-2.3-5.6-6.2L21 9 4 3Z" />,
     sliders: <><path d="M4 7h4m5 0h7M4 17h8m5 0h3" /><circle cx="10.5" cy="7" r="2.5" /><circle cx="14.5" cy="17" r="2.5" /></>,
     network: <><circle cx="12" cy="12" r="9" /><ellipse cx="12" cy="12" rx="4" ry="9" /><path d="M3 12h18" /></>,
     shield: <path d="M12 3 4 6v6c0 5 5 8 8 9 3-1 8-4 8-9V6l-8-3Z" />,

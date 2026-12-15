@@ -36,6 +36,15 @@ async function prepare(page: Page, scenario: Scenario = 'normal') {
       if (name === 'get_codex_status') return { installed: false, version: null, install_location: null, package: null, expected_cli_path: null, current_cli_path: null, expected_cli_exists: null, current_cli_exists: null, path_matches: false, expected_cli: file, current_cli: file, health: 'not_installed', issues: [], checked_at_unix_ms: Date.now() };
       if (name === 'get_desktop_config_status') return structuredClone({ ...status, ...(args.selection.home ? { home: args.selection.home, home_source: 'selected', config_path: `${args.selection.home}\\config.toml` } : {}) });
       if (name === 'verify_desktop_config') return evidence();
+      if (name === 'inspect_desktop_session') {
+        const candidates = ['one', 'two'].map(id => ({ id, project: 'work-' + id, modified: Date.now(), open: true }));
+        if (args.threadId && !candidates.some(c => c.id === args.threadId)) throw { code: 'SESSION_NOT_FOUND', message: '找不到指定会话', detail: '请核对会话 ID。' };
+        return {
+          candidates, checked_at: Date.now(), selected: args.threadId, source: args.threadId ? 'selected' : 'choose',
+          turn: args.threadId ? { timestamp: new Date().toISOString(), instruction: args.threadId === 'two' ? 'message' : 'historical',
+            effort: 'xhigh', approval: 'on-request', sandbox: null } : null
+        };
+      }
       if (name === 'launch_desktop_config') return { pid: 88, started_unix_ms: Date.now(), executable: status.target.executable, administrator: false, launched_at_unix_ms: Date.now(), codex_home: args.request.selection.home, proxy_enabled: args.request.use_proxy };
       if (name === 'preview_desktop_config') return { home: status.home, revision: status.revision, target_identity: 'target-1', after_revision: 'revision-2', changes: args.edits.map((e: any) => ({ key: e.key, before: status.settings.find((s: any) => s.key === e.key).value, after: e.value })), operation: 'apply', snapshot_id: null };
       if (name === 'preview_desktop_restore') return { home: status.home, revision: status.revision, target_identity: 'target-1', after_revision: 'revision-3', changes: [{ key: 'developer_instructions', before: status.settings[0].value, after: '原有工作偏好' }], operation: 'restore', snapshot_id: args.snapshotId };
@@ -101,11 +110,13 @@ test('unsaved configuration edits disable configuration launch', async ({ page }
 test('instance and configuration evidence never claim a live session is verified', async ({ page }) => {
   await prepare(page);
   await expect(page.getByText('可读取，格式有效')).toBeVisible();
-  await expect(page.getByText('尚未验证；不能据此判断云端任务已生效')).toBeVisible();
+  await expect(page.getByRole('button', { name: '检测当前会话' })).toBeVisible();
+  await expect(page.getByText('本轮开发者消息中找到完整指令')).toHaveCount(0);
+  expect(await calls(page, 'inspect_desktop_session')).toHaveLength(0);
   await page.getByRole('button', { name: '检查兼容性', exact: true }).click();
   await expect(page.getByText('常规配置项已通过隔离检查')).toBeVisible();
   expect(await calls(page, 'verify_desktop_config')).toEqual([{ name: 'verify_desktop_config', args: { selection: { home: null }, revision: 'revision-1', targetIdentity: 'target-1' } }]);
-  await expect(page.getByText('尚未验证；不能据此判断云端任务已生效')).toBeVisible();
+  await expect(page.getByRole('button', { name: '检测当前会话' })).toBeVisible();
 });
 test('cancelled preview never writes and preserves edits', async ({ page }) => {
   await prepare(page);
@@ -214,4 +225,54 @@ test('desktop and mobile layouts are usable, theme-aware, and console-clean', as
   await page.screenshot({ path: path.join(out, 'desktop-config-mobile.png'), fullPage: true });
   expect(errors).toEqual([]);
   await testInfo.attach('Desktop config screenshot location', { body: out, contentType: 'text/plain' });
+});
+
+test('instruction profile preserves existing preferences across preview, apply, switch and removal', async ({ page }) => {
+  await prepare(page);
+  const profile = page.getByLabel('指令增强', { exact: true });
+  const content = page.getByLabel('自定义指令', { exact: true });
+  await profile.selectOption({ label: '执行与验证' });
+  expect(await content.inputValue()).toContain('原有工作偏好\n\n[Codex Guard · 执行与验证]');
+  await expect(page.getByRole('button', { name: '检测当前会话' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '启动此配置' })).toBeDisabled();
+  await page.getByRole('button', { name: '预览变更' }).click();
+  await expect(page.getByRole('dialog')).toContainText('执行与验证');
+  await page.getByRole('button', { name: '验证并应用' }).click();
+  await expect(page.getByText(/配置已保存/)).toBeVisible();
+  const { edits } = (await calls(page, 'apply_desktop_config'))[0].args.request;
+  expect(edits.map((e: any) => e.key)).toEqual(['developer_instructions']);
+  await profile.selectOption({ label: '故障排查' });
+  expect(await content.inputValue()).not.toContain('执行与验证');
+  expect(await content.inputValue()).toContain('原有工作偏好');
+  await profile.selectOption({ label: '关闭' });
+  await expect(content).toHaveValue('原有工作偏好');
+  await profile.selectOption({ label: '代码审查' });
+  await content.fill((await content.inputValue()) + '另外保存我的内容');
+  await expect(profile).toBeDisabled();
+  await expect(page.getByText(/增强指令已手动编辑/)).toBeVisible();
+});
+
+test('selects a specific open session, shows mixed evidence, and discards stale results', async ({ page }) => {
+  await prepare(page);
+  await page.getByRole('button', { name: '检测当前会话' }).click();
+  await expect(page.getByText(/桌面端打开了多个会话/)).toBeVisible();
+  const pick = page.getByLabel('选择本地会话');
+  await pick.selectOption('one');
+  await expect(page.getByText('仅在旧上下文中找到')).toBeVisible();
+  await pick.selectOption('two');
+  await expect(page.getByText('本轮开发者消息中找到完整指令')).toBeVisible();
+  await expect(page.getByText(/与配置不同，已保存为中/)).toBeVisible();
+  await expect(page.getByText('与配置一致', { exact: true })).toBeVisible();
+  await expect(page.getByText('记录中未提供')).toBeVisible();
+  for (const width of [1100, 680, 390]) {
+    await page.setViewportSize({ width, height: 780 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.getByText('通过会话 ID 核对').click();
+  await page.getByLabel('会话 ID', { exact: true }).fill('missing');
+  await page.getByRole('button', { name: '核对会话', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('找不到指定会话');
+  await expect(page.getByText('本轮开发者消息中找到完整指令')).toHaveCount(0);
+  await page.getByRole('button', { name: '刷新', exact: true }).click();
+  await expect(page.getByText('找不到指定会话', { exact: false })).toHaveCount(0);
 });

@@ -61,7 +61,20 @@ pub fn run() {
         ))
     };
     builder
+        .setup(|_| {
+            desktop::sidebar::start()?;
+            #[cfg(target_os = "macos")]
+            desktop::cursors::start()?;
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
+            desktop_commands::sidebar_sort,
+            #[cfg(target_os = "macos")]
+            desktop_commands::inspect_cursors,
+            #[cfg(target_os = "macos")]
+            desktop_commands::clear_cursors,
+            #[cfg(target_os = "macos")]
+            desktop_commands::set_cursor_auto_cleanup,
             #[cfg(windows)]
             get_codex_status,
             #[cfg(windows)]
@@ -72,6 +85,7 @@ pub fn run() {
             desktop_commands::apply_desktop_config,
             desktop_commands::restore_desktop_config,
             desktop_commands::verify_desktop_config,
+            desktop_commands::inspect_desktop_session,
             desktop_commands::launch_desktop_config,
             #[cfg(target_os = "macos")]
             proxy_commands::choose_mac_path,

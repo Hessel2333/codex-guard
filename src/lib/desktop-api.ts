@@ -38,6 +38,21 @@ function call<T>(name: string, args: Record<string, unknown>): Promise<T> {
   return invoke<T>(name, args);
 }
 export const desktopStatus = (selection: DesktopSelection) => call<DesktopStatus>('get_desktop_config_status', { selection });
+export interface SessionReport {
+  checked_at: number;
+  candidates: { id: string; project: string; modified: number; open: boolean }[];
+  selected: string | null;
+  source: 'environment' | 'only_open' | 'selected' | 'choose';
+  turn: {
+    timestamp: string;
+    instruction: 'turn' | 'message' | 'context' | 'different' | 'historical' | 'unknown' | 'unset';
+    effort: string | null; approval: string | null; sandbox: string | null;
+  } | null;
+}
+export const inspectSession = (status: DesktopStatus, threadId: string | null) =>
+  call<SessionReport>('inspect_desktop_session', {
+    selection: { home: status.home }, revision: status.revision, targetIdentity: status.target?.identity, threadId,
+  });
 export interface DesktopLaunchRequest { selection: DesktopSelection; revision: string; target_identity: string; use_proxy: boolean; confirmed: boolean }
 export const launchDesktop = (request: DesktopLaunchRequest) => call<LaunchReceipt>('launch_desktop_config', { request });
 export const previewDesktop = (selection: DesktopSelection, status: DesktopStatus, edits: DesktopEdit[]) => call<DesktopPreview>('preview_desktop_config', { selection, revision: status.revision, targetIdentity: status.target?.identity, edits });
@@ -45,3 +60,19 @@ export const previewDesktopRestore = (selection: DesktopSelection, status: Deskt
 export const verifyDesktop = (selection: DesktopSelection, status: DesktopStatus) => call<DesktopProbe>('verify_desktop_config', { selection, revision: status.revision, targetIdentity: status.target?.identity });
 export const applyDesktop = (selection: DesktopSelection, preview: DesktopPreview, edits: DesktopEdit[]) => call<DesktopResult>('apply_desktop_config', { request: { selection, revision: preview.revision, target_identity: preview.target_identity, edits, confirmed: true } });
 export const restoreDesktop = (selection: DesktopSelection, preview: DesktopPreview) => call<DesktopResult>('restore_desktop_config', { request: { selection, revision: preview.revision, target_identity: preview.target_identity, snapshot_id: preview.snapshot_id, confirmed: true } });
+
+export type SidebarAction = 'inspect' | 'enable' | 'disable' | 'sort' | 'restore';
+export interface SidebarStatus {
+  enabled: boolean; home: string; interval: number; can_restore: boolean; manual: boolean;
+  pending: boolean; last_change: number | null; pinned: number; error: AppError | null;
+  items: { name: string; activity: number | null }[];
+}
+export const sidebarSort = (selection: DesktopSelection, action: SidebarAction) =>
+  call<SidebarStatus>('sidebar_sort', { selection, action });
+
+export interface CursorStatus {
+  count: number; revision: string | null; automatic: boolean; checked_at: number; error: AppError | null;
+}
+export const inspectCursors = () => call<CursorStatus>('inspect_cursors', {});
+export const clearCursors = (revision: string) => call<CursorStatus>('clear_cursors', { revision, confirmed: true });
+export const setCursorAutoCleanup = (enabled: boolean) => call<void>('set_cursor_auto_cleanup', { enabled });

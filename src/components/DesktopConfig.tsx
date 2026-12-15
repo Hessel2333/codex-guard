@@ -5,6 +5,8 @@ import { applyDesktop, desktopKeys, desktopStatus, launchDesktop, previewDesktop
 import type { AppError } from '../types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Icon } from './Icon';
+import { InstructionProfile } from './InstructionProfile';
+import { SessionCheck } from './SessionCheck';
 
 const labels: Record<DesktopKey, string> = { developer_instructions: '自定义指令', model_reasoning_effort: '推理强度', approval_policy: '操作确认', sandbox_mode: '文件访问范围' };
 const options: Partial<Record<DesktopKey, [string, string][]>> = {
@@ -55,7 +57,16 @@ export function DesktopConfig({ refreshKey, selection, setSelection, useProxy, s
   useEffect(() => { void perform('正在读取配置…', async () => { await load(); }); }, [load, perform, refreshKey]);
   const current = (key: DesktopKey) => status?.settings.find(setting => setting.key === key);
   const draft = (key: DesktopKey) => Object.prototype.hasOwnProperty.call(edits, key) ? edits[key] ?? null : current(key)?.value ?? null;
-  const change = (key: DesktopKey, value: string | null) => { setEdits(previous => ({ ...previous, [key]: value })); setNotice(''); };
+  const change = (key: DesktopKey, value: string | null) => {
+    const existing = current(key);
+    setEdits(previous => {
+      const next = { ...previous };
+      if (!existing?.advanced && value === (existing?.value ?? null)) delete next[key];
+      else next[key] = value;
+      return next;
+    });
+    setNotice('');
+  };
   const editable = !!status?.target && status.revision !== null && !status.config_error && !status.external_manager;
   const verified = proof && proof.home === status?.home && proof.revision === status?.revision && proof.target_identity === status.target?.identity;
   const selectedEdits = (): DesktopEdit[] => desktopKeys.filter(key => Object.prototype.hasOwnProperty.call(edits, key)).map(key => ({ key, value: edits[key] ?? null }));
@@ -112,12 +123,17 @@ export function DesktopConfig({ refreshKey, selection, setSelection, useProxy, s
       <dl className="desktop-checks">
         <div><dt>配置文件</dt><dd>{!status ? '正在读取' : status.config_error ? '无法解析或读取' : status.config_exists ? '可读取，格式有效' : '尚未创建，保存时创建'}</dd></div>
         <div><dt>内置引擎兼容性</dt><dd>{verified ? '常规配置项已通过隔离检查' : '待检查'}</dd></div>
-        <div><dt>当前会话</dt><dd>尚未验证；不能据此判断云端任务已生效</dd></div>
       </dl>
+      {status?.target && status.revision && !status.config_error && (dirty
+        ? <p className="desktop-scope">请先保存或撤销修改，再核对会话。</p>
+        : <SessionCheck key={[status.home, status.revision, status.target.identity, status.checked_at, refreshKey].join('|')}
+            status={status} disabled={!!busy} perform={perform} valueLabel={valueLabel} />)}
     </section>
     <section className="card" aria-labelledby="desktop-editor-title">
       <div className="section-heading"><h2 id="desktop-editor-title">指令与运行配置</h2><span className="muted">{dirty ? '有未保存的修改' : '仅修改明确选择的配置项'}</span></div>
       <fieldset className="desktop-editor" disabled={!!busy || !editable}>
+        <InstructionProfile value={draft('developer_instructions')} advanced={!!current('developer_instructions')?.advanced}
+          change={value => change('developer_instructions', value)} />
         <label htmlFor="desktop-instructions">自定义指令</label>
         {current('developer_instructions')?.advanced && <p className="desktop-scope">当前为高级配置，输入新指令后才会替换。</p>}
         <textarea id="desktop-instructions" value={draft('developer_instructions') ?? ''} onChange={e => change('developer_instructions', e.target.value)} rows={7} maxLength={131072} placeholder="填写你的工作偏好、输出要求或项目约定" />

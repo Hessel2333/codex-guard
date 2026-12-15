@@ -1,3 +1,5 @@
+import type { DesktopSelection } from '../lib/desktop-api';
+import { SidebarSort } from './SidebarSort';
 import { canUpdate, isMac } from '../lib/platform';
 import { useEffect, useRef, useState } from 'react';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -5,7 +7,8 @@ import { Icon } from './Icon';
 import type { Updates } from '../lib/useUpdates';
 export type Theme = 'system' | 'light' | 'dark';
 
-export function Settings({ theme, setTheme, close, updates, installBlocked }: {
+export function Settings({ theme, setTheme, close, updates, installBlocked, selection }: {
+  selection: DesktopSelection;
   theme: Theme; setTheme: (theme: Theme) => void; close: () => void; updates: Updates; installBlocked: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -16,6 +19,7 @@ export function Settings({ theme, setTheme, close, updates, installBlocked }: {
     onClick={e => { if (!installing && e.target === e.currentTarget) dialog.current?.close(); }} aria-labelledby="settings-title">
     <div className="dialog-heading"><h2 id="settings-title">设置</h2><button disabled={installing} aria-label="关闭设置" onClick={() => dialog.current?.close()}><Icon name="close" /></button></div>
     <label className="theme-setting">外观<select value={theme} onChange={e => setTheme(e.target.value as Theme)}><option value="system">{isMac ? '跟随系统' : '跟随 Windows'}</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+    <SidebarSort selection={selection} installing={installing} />
     <section className="update-settings" aria-labelledby="update-title">
       <div className="section-heading"><h3 id="update-title">应用更新</h3><span className="muted">当前版本 {updates.version}</span></div>
       {canUpdate ? <>
