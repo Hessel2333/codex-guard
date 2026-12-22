@@ -1,10 +1,11 @@
 //! macOS application discovery and lifecycle. Only the bundle's main executable
 //! is a target. CLI sessions and Electron helpers are never signalled directly.
-use super::{failure, ProxyProcess, ProxySettings};
+use super::{failure, LaunchEnvironment, ProxyProcess, ProxySettings};
 use crate::error::AppError;
-use objc2::rc::autoreleasepool;
-use objc2_app_kit::{NSRunningApplication, NSWorkspace};
-use objc2_foundation::NSString;
+use block2::RcBlock;
+use objc2::rc::{autoreleasepool, Retained};
+use objc2_app_kit::{NSRunningApplication, NSWorkspace, NSWorkspaceOpenConfiguration};
+use objc2_foundation::{NSError, NSMutableDictionary, NSString, NSURL};
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -13,6 +14,15 @@ use std::{
 };
 
 const BUNDLE_ID: &str = "com.openai.codex";
+
+fn is_desktop_id(id: &str) -> bool {
+    // Never register a test app with the real desktop's ID in Launch Services.
+    #[cfg(test)]
+    if id == "com.codexbootguard.launchprobe" {
+        return true;
+    }
+    id == BUNDLE_ID
+}
 
 // Only test TCP reachability. Never send credentials or an HTTP request.
 pub fn check_ports(settings: &ProxySettings) -> Result<[bool; 2], AppError> {
@@ -64,7 +74,7 @@ fn info(bundle: &Path) -> Option<plist::Dictionary> {
     let values = plist::Value::from_file(bundle.join("Contents/Info.plist"))
         .ok()?
         .into_dictionary()?;
-    (values.get("CFBundleIdentifier")?.as_string()? == BUNDLE_ID).then_some(values)
+    is_desktop_id(values.get("CFBundleIdentifier")?.as_string()?).then_some(values)
 }
 
 fn resolve(path: &Path) -> Option<PathBuf> {
@@ -152,6 +162,100 @@ pub fn discover(settings: &ProxySettings, processes: &[ProxyProcess]) -> Result<
             "请安装 Codex，或在代理设置中指定应用路径。",
         )
     })
+}
+
+// Launch the bundle through Launch Services. Spawning Contents/MacOS/... as
+// Guard's child makes macOS attribute its microphone requests to Guard.
+pub(super) struct DesktopLaunch {
+    url: Retained<NSURL>,
+    configuration: Retained<NSWorkspaceOpenConfiguration>,
+}
+
+impl DesktopLaunch {
+    pub(super) fn prepare(exe: &Path, env: LaunchEnvironment) -> Result<Self, AppError> {
+        autoreleasepool(|_| {
+            let url = bundle_for(exe)
+                .and_then(NSURL::from_directory_path)
+                .ok_or_else(|| failure("INVALID_APP_PATH", "无法定位桌面应用", exe.display()))?;
+            let variables = NSMutableDictionary::<NSString, NSString>::new();
+            for (key, value) in env {
+                // Launch Services can supply its own defaults. Override disabled
+                // proxy variables with empty strings to prevent inherited proxies.
+                let value = value.unwrap_or_default();
+                let text = value
+                    .to_str()
+                    .ok_or_else(|| failure("LAUNCH_ENVIRONMENT", "启动参数包含无效字符", &key))?;
+                variables.insert(&*NSString::from_str(&key), &NSString::from_str(text));
+            }
+            let configuration = NSWorkspaceOpenConfiguration::configuration();
+            // Reusing an instance would silently ignore the requested environment.
+            configuration.setCreatesNewApplicationInstance(true);
+            configuration.setEnvironment(&variables);
+            #[cfg(test)]
+            configuration.setActivates(false);
+            Ok(Self { url, configuration })
+        })
+    }
+
+    pub(super) fn start(self, exe: &Path, started: u64) -> Result<ProxyProcess, AppError> {
+        // Both Tauri entry points run on a blocking worker. AppKit calls the
+        // completion on a concurrent queue, possibly after our timeout.
+        let (send, receive) = std::sync::mpsc::channel();
+        autoreleasepool(|_| {
+            let completion =
+                RcBlock::new(move |app: *mut NSRunningApplication, error: *mut NSError| {
+                    // SAFETY: AppKit lends nullable objects for this callback only.
+                    // Pass owned error details or the PID across the thread boundary.
+                    let result = match unsafe { (app.as_ref(), error.as_ref()) } {
+                        (_, Some(e)) => Err(failure(
+                            "LAUNCH_FAILED",
+                            "macOS 无法打开桌面应用",
+                            format!("{} ({})", e.domain(), e.code()),
+                        )),
+                        (Some(app), None) if app.processIdentifier() > 1 => {
+                            Ok(app.processIdentifier())
+                        }
+                        _ => Err(failure(
+                            "LAUNCH_FAILED",
+                            "无法确认桌面应用进程",
+                            "Missing PID",
+                        )),
+                    };
+                    let _ = send.send(result);
+                });
+            NSWorkspace::sharedWorkspace().openApplicationAtURL_configuration_completionHandler(
+                &self.url,
+                &self.configuration,
+                Some(&completion),
+            );
+        });
+        let pid = receive
+            .recv_timeout(Duration::from_secs(30))
+            .map_err(|e| {
+                failure(
+                    "LAUNCH_TIMEOUT",
+                    "未收到 macOS 启动结果，请检查应用是否已打开",
+                    e,
+                )
+            })??;
+
+        // launchd is the parent. Pin the exact PID returned by NSWorkspace,
+        // verify user, executable and birth time, then recheck after startup.
+        let mut target = inspect(pid)
+            .filter(|p| p.path.as_deref().map(Path::new) == Some(exe))
+            .filter(|p| {
+                p.started_unix_ms
+                    .is_some_and(|t| t >= started.saturating_sub(1000))
+            })
+            .filter(|_| resolve(exe).as_deref() == Some(exe))
+            .ok_or_else(|| failure("UNVERIFIED_PROCESS", "无法核对启动的桌面应用", pid))?;
+        target.managed = true;
+        std::thread::sleep(Duration::from_secs(2));
+        if !still_running(&target)? {
+            return Err(failure("LAUNCH_FAILED", "Codex 已提前退出", pid));
+        }
+        Ok(target)
+    }
 }
 
 pub(crate) fn pid_info(pid: i32) -> Option<libc::proc_bsdinfo> {
@@ -359,7 +463,7 @@ pub fn stop(targets: &[ProxyProcess]) -> Result<Vec<u32>, AppError> {
         let sent = autoreleasepool(|_| {
             NSRunningApplication::runningApplicationWithProcessIdentifier(pid).map(|app| {
                 app.bundleIdentifier()
-                    .is_some_and(|id| id.to_string() == BUNDLE_ID)
+                    .is_some_and(|id| is_desktop_id(&id.to_string()))
                     && app.terminate()
             })
         });

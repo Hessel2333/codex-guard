@@ -13,6 +13,7 @@ export function Settings({ theme, setTheme, close, updates, installBlocked, sele
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [confirmVersion, setConfirmVersion] = useState<string | null>(null);
+  const needsMove = updates.location !== null && updates.location !== 'ready';
   const installing = updates.phase === 'downloading' || updates.phase === 'installing';
   useEffect(() => { dialog.current?.showModal(); }, []);
   return <dialog ref={dialog} onClose={close} onCancel={e => { if (installing) e.preventDefault(); }}
@@ -25,6 +26,15 @@ export function Settings({ theme, setTheme, close, updates, installBlocked, sele
       {canUpdate ? <>
         <label className="update-toggle"><input type="checkbox" checked={updates.automatic} onChange={e => updates.setAutomatic(e.target.checked)} />自动检查更新</label>
         <p className="settings-note">启动时及每 6 小时检查一次。确认后才会下载并安装更新。</p>
+        {needsMove && <div className="install-guide" role="alert">
+          <strong>{updates.location === 'readOnly' ? '当前位置只读，无法直接更新' :
+            updates.location === 'otherVolume' ? '请将应用移到启动磁盘' : '无法确认应用的安装位置'}</strong>
+          <p>退出 Codex Guard，在访达中把下载或解压得到的 Codex Guard.app 拖入「应用程序」。从那里重新打开，再检查更新。已保存的配置会保留。</p>
+          <div className="card-actions">
+            <button onClick={() => void updates.openInstallHelp()}>打开「应用程序」</button>
+            {updates.available && <button onClick={() => void updates.openInstallHelp(updates.available!.version)}>前往新版下载页</button>}
+          </div>
+        </div>}
       </> : <p className="settings-note">请使用 Apple 芯片版 Codex Guard.app 检查和安装更新。</p>}
       <div className="card-actions">
         {canUpdate && <button disabled={updates.phase !== 'idle'} onClick={() => void updates.checkNow()}>检查更新</button>}
@@ -37,9 +47,9 @@ export function Settings({ theme, setTheme, close, updates, installBlocked, sele
       {updates.available && <div className="update-available">
         <h4>新版本 {updates.available.version}</h4>
         <div className="release-notes">{updates.available.body || '此版本未提供更新说明。'}</div>
-        {installBlocked && <p className="settings-note">请先完成当前操作并保存修改，再安装更新。</p>}
-        <button className="primary-button" disabled={installBlocked || updates.phase !== 'idle'}
-          onClick={() => { if (isMac) setConfirmVersion(updates.available!.version); else void updates.install(); }}>下载并安装更新</button>
+        {!needsMove && installBlocked && <p className="settings-note">请先完成当前操作并保存修改，再安装更新。</p>}
+        {updates.location === 'ready' && <button className="primary-button" disabled={installBlocked || updates.phase !== 'idle'}
+          onClick={() => { if (isMac) setConfirmVersion(updates.available!.version); else void updates.install(); }}>下载并安装更新</button>}
       </div>}
     </section>
     <p className="settings-note">Codex Guard · {isMac ? '启动配置与代理管理' : '启动诊断与代理启动器'}</p>

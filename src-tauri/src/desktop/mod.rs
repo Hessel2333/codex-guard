@@ -1,5 +1,7 @@
 //! Desktop-first configuration management. This does not patch the distributed
 //! application, take over CLI shims, or make claims about cloud/session policy.
+#[cfg(target_os = "macos")]
+pub mod activity;
 pub mod config;
 #[cfg(target_os = "macos")]
 pub mod cursors;

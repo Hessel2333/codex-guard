@@ -20,6 +20,7 @@ struct Helper {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 struct Cursor {
+    visible: bool,
     helper: Helper,
     id: i64,
     x: u64,
@@ -30,6 +31,9 @@ struct Cursor {
 struct Snapshot(Vec<Cursor>);
 
 impl Snapshot {
+    fn hidden(&self) -> usize {
+        self.0.iter().filter(|cursor| !cursor.visible).count()
+    }
     // A single helper can own several windows. Never stop multiple services
     // on the strength of one confirmation.
     fn owner(&self) -> Option<Helper> {
@@ -45,6 +49,7 @@ impl Snapshot {
 #[derive(Serialize, Debug)]
 pub struct Status {
     count: usize,
+    hidden: usize,
     revision: Option<String>,
     automatic: bool,
     checked_at: u64,
@@ -75,6 +80,7 @@ pub fn inspect() -> Result<Status> {
     };
     Ok(Status {
         count: snapshot.0.len(),
+        hidden: snapshot.hidden(),
         revision: snapshot.revision(),
         automatic,
         checked_at: storage::now(),
@@ -131,7 +137,7 @@ impl Watch {
     ) -> Option<String> {
         let previous = self.previous.take();
         let helper = snapshot.owner()?;
-        if self.attempted == Some(helper) || !orphaned(helper) {
+        if snapshot.hidden() != 0 || self.attempted == Some(helper) || !orphaned(helper) {
             return None;
         }
         let revision = snapshot.revision()?;

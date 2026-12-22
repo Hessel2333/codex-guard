@@ -8,6 +8,7 @@ import { ReleaseNotes } from './components/ReleaseNotes';
 import { useUpdates } from './lib/useUpdates';
 import { Icon } from './components/Icon';
 import { Overview } from './components/Overview';
+import { ProcessActivity } from './components/ProcessActivity';
 import { CursorDiagnostics } from './components/CursorDiagnostics';
 import { Diagnostics } from './components/Diagnostics';
 import { ProxyLauncher } from './components/ProxyLauncher';
@@ -40,11 +41,12 @@ export default function App() {
   const [desktopBusy, setDesktopBusy] = useState(false);
   const [desktopDirty, setDesktopDirty] = useState(false);
   const [nextTab, setNextTab] = useState<typeof tab | null>(null);
-  const [cursorRefresh, setCursorRefresh] = useState(0);
-  const [cursorBusy, setCursorBusy] = useState(false);
-  const cursorTab = isMac && tab === 'diagnostics';
+  const [diagnosticRefresh, setDiagnosticRefresh] = useState(0);
+  const [diagnosticBusy, setDiagnosticBusy] = useState(false);
+  const [activity, setActivity] = useState(false);
+  const macDiagnostics = isMac && tab === 'diagnostics';
   const healthTab = !isMac && (tab === 'overview' || tab === 'diagnostics');
-  const pageBusy = desktopBusy || proxyBusy || cursorBusy;
+  const pageBusy = desktopBusy || proxyBusy || diagnosticBusy;
   const working = busy || pageBusy;
   const navigate = (next: typeof tab) => { if ((desktopDirty || proxyDirty) && next !== tab) setNextTab(next); else setTab(next); };
   const [startupIntent, setStartupIntent] = useState<string | null>(null);
@@ -96,7 +98,7 @@ export default function App() {
     proxy: { title: isMac ? proxyTitle : '代理启动', description: '管理代理设置、进程与启动日志。', refresh: () => setProxyRefresh(n => n + 1) },
     overview: { title: '运行概览', description: '安装状态与启动路径，在一个地方掌握。', refresh },
     diagnostics: isMac
-      ? { title: '诊断与修复', description: '检查电脑或浏览器操控结束后留在屏幕上的指针。', refresh: () => setCursorRefresh(n => n + 1) }
+      ? { title: '诊断与修复', description: '检查操控指针、后台进程和能耗。', refresh: () => setDiagnosticRefresh(n => n + 1) }
       : { title: '安装诊断', description: '查看当前用户的 Codex 安装与 CLI 信息。', refresh },
   }[tab];
   const configButton = <button disabled={pageBusy} aria-current={tab === 'desktop' ? 'page' : undefined} onClick={() => navigate('desktop')}><Icon name={isMac ? 'sliders' : 'settings'} />{configTitle}</button>;
@@ -110,7 +112,7 @@ export default function App() {
         <button disabled={pageBusy} aria-current={tab === 'diagnostics' ? 'page' : undefined} onClick={() => navigate('diagnostics')}><Icon name="check" />安装诊断</button>
       </>}
       <button disabled={pageBusy} aria-current={tab === 'proxy' ? 'page' : undefined} onClick={() => navigate('proxy')}><Icon name={isMac ? 'network' : 'chevron'} />{proxyTitle}</button>
-      {isMac ? <button disabled={pageBusy} aria-current={cursorTab ? 'page' : undefined} onClick={() => navigate('diagnostics')}><Icon name="cursor" />诊断与修复</button> : configButton}
+      {isMac ? <button disabled={pageBusy} aria-current={macDiagnostics ? 'page' : undefined} onClick={() => navigate('diagnostics')}><Icon name="cursor" />诊断与修复</button> : configButton}
     </nav>
     <div className="sidebar-bottom"><p><span className="local-dot" />本地工作空间</p><small>{isMac ? '启动配置与代理管理' : '启动检查与代理管理'}</small><button onClick={() => setSettingsOpen(true)}><Icon name="settings" />设置</button></div>
     </aside>
@@ -118,10 +120,10 @@ export default function App() {
     <header className="app-header">
       <div><h2>{page.title}</h2><p>{page.description}</p></div>
       <button disabled={working} onClick={page.refresh}>
-        <Icon name="refresh" className={working ? 'spinning' : ''} />{working ? cursorBusy ? '正在处理…' : '正在检查…' : '刷新'}
+        <Icon name="refresh" className={working ? 'spinning' : ''} />{working ? diagnosticBusy ? '正在处理…' : '正在检查…' : '刷新'}
       </button>
     </header>
-    <main aria-busy={busy || cursorBusy}>
+    <main aria-busy={busy || diagnosticBusy}>
       {updates.available && <section className="card update-banner"><span>Codex Guard {updates.available.version} 已可更新</span><button onClick={() => setSettingsOpen(true)}>查看更新</button></section>}
       {healthTab && repairing && <section className="card" role="status">正在修复并核验启动路径…</section>}
       {healthTab && repairNotice && <section className="card" role="status">{repairNotice}</section>}
@@ -130,12 +132,20 @@ export default function App() {
       {healthTab && error && <section className="card error-card" role="alert"><p className="section-label">暂时无法检测</p><h2><span className="status-dot danger" />{error.message}</h2><p>{error.detail}</p><code>{error.code}</code><div className="card-actions"><button onClick={() => void refresh()} disabled={busy}>重试</button></div></section>}
       {healthTab && !status && !error && !repairError && <section className="card health-card loading"><p className="section-label">Codex 启动状态</p><h2><span className="status-dot neutral" />正在检查安装…</h2><p className="health-description">正在读取当前 Windows 用户的应用包和 CLI 路径。</p></section>}
       {healthTab && status && (tab === 'overview' ? <Overview status={status} busy={busy} onRepair={() => setRepairTarget(status)} showDiagnostics={() => setTab('diagnostics')} /> : <Diagnostics status={status} />)}
-      {cursorTab && <CursorDiagnostics refreshKey={cursorRefresh} onBusyChange={setCursorBusy} />}
+      {macDiagnostics && <>
+        <div className="diagnostic-switch" role="group" aria-label="诊断项目">
+          <button disabled={diagnosticBusy} aria-pressed={!activity} onClick={() => setActivity(false)}>操控指针</button>
+          <button disabled={diagnosticBusy} aria-pressed={activity} onClick={() => setActivity(true)}>后台进程与能耗</button>
+        </div>
+        {activity ? <ProcessActivity selection={selection} refreshKey={diagnosticRefresh} onBusyChange={setDiagnosticBusy} />
+          : <CursorDiagnostics refreshKey={diagnosticRefresh} onBusyChange={setDiagnosticBusy} />}
+      </>}
       {tab === 'proxy' && <ProxyLauncher onBusyChange={setProxyBusy} onDirtyChange={setProxyDirty} refreshKey={proxyRefresh} startupIntent={startupIntent} onIntentHandled={() => setStartupIntent(null)} />}
       {tab === 'desktop' && <DesktopConfig selection={selection} setSelection={setSelection} useProxy={useProxy} setUseProxy={setUseProxy} refreshKey={desktopRefresh} onBusyChange={setDesktopBusy} onDirtyChange={setDesktopDirty} />}
     </main>
-    <footer>{cursorTab ? <>
-      <span>仅检查当前用户的可见指针</span><span>不读取屏幕内容</span>
+    <footer>{macDiagnostics ? <>
+      <span>{activity ? '仅可结束当前用户的指定进程' : '仅检查当前用户的操控指针'}</span>
+      <span>{activity ? '不会自动结束进程' : '不读取屏幕内容'}</span>
     </> : <>
       <span>{working ? '正在处理…' : tab === 'desktop' ? '配置修改前自动备份' : tab === 'proxy' ? '系统代理保持不变' : status ? `上次检查： ${new Date(status.checked_at_unix_ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : '尚未完成检查'}</span>
       <span>{tab === 'proxy' ? '仅对启动的进程设置代理' : tab === 'desktop' ? '不修改桌面安装包' : '检测与用户级路径修复'}</span>

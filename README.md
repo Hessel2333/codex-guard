@@ -4,13 +4,15 @@ Codex Guard 可以在 macOS 和 Windows 上管理 Codex 的启动配置和代理
 
 应用标识为 `com.codexbootguard.desktop`。Windows 继续使用 `%LOCALAPPDATA%\CodexBootGuard`，兼容已有配置与日志。
 
-技术栈：Tauri 2、React、TypeScript、Vite、Rust。Mac 版 **0.5.4**，Windows 版 **0.5.2**。
+技术栈：Tauri 2、React、TypeScript、Vite、Rust。Mac 版 **0.5.5**，Windows 版 **0.5.2**。
 
 ## 在 Mac 上使用
 
-[下载 Mac 版（Apple 芯片）](https://github.com/Hessel2333/codex-guard/releases/download/v0.5.4-macos/Codex-Guard-0.5.4-macos-arm64.zip) · [查看版本说明和 SHA-256 校验文件](https://github.com/Hessel2333/codex-guard/releases/tag/v0.5.4-macos)
+[下载 Mac 版（Apple 芯片，DMG）](https://github.com/Hessel2333/codex-guard/releases/download/v0.5.5-macos/Codex-Guard-0.5.5-macos-arm64.dmg) · [ZIP 备用下载](https://github.com/Hessel2333/codex-guard/releases/download/v0.5.5-macos/Codex-Guard-0.5.5-macos-arm64.zip) · [版本说明及 SHA-256 校验文件](https://github.com/Hessel2333/codex-guard/releases/tag/v0.5.5-macos)
 
-解压后把 **Codex Guard.app** 拖入「应用程序」目录再打开。当前版本使用本地签名，未经过 Apple 公证，macOS 可能会阻止首次打开。也可以在本机从源码构建。
+打开 DMG，在访达中将 **Codex Guard.app** 拖入 **Applications（应用程序）**，推出磁盘映像，然后从「应用程序」打开。当前版本使用本地签名，尚未经过 Apple 公证，macOS 可能会阻止首次打开。也可以在本机从源码构建。
+
+**旧版更新报只读错误（Read-only file system / os error 30）** 时，先退出 Guard，保留正在运行的 Codex。在访达中将下载或解压得到的 Guard 拖入「应用程序」，从新位置打开后再次检查更新。也可以直接用上面的 DMG 替换旧版。已保存的代理和配置目录会保留。
 
 **设置 → 应用更新** 支持手动检查和自动检查。默认启动时检查一次，运行期间每 6 小时检查一次。发现更新后会显示版本说明，确认后才会下载安装。Guard 会校验更新包签名，安装后重启自身，保留 Codex 会话。Mac 版 0.5.2 的本地试用包需要手动替换一次。
 
@@ -32,7 +34,7 @@ Codex Guard 可以在 macOS 和 Windows 上管理 Codex 的启动配置和代理
 
 Guard 自动查找包含 Codex 的 `ChatGPT.app` 和旧版 `Codex.app`。找不到时可在「代理」里手动选择。仅管理当前用户、与所选应用主程序路径匹配的进程。通过「代理」或「启动配置」退出前会复核进程启动时间，这两个页面不会直接结束独立 CLI 或辅助进程。若桌面应用无法正常退出，Guard 会提示手动处理。
 
-Mac 版同时设置大小写两套代理变量，仅传给新进程。取消勾选会从子进程环境移除这两套变量。系统代理保持不变。使用旧版启动器的用户可以在「代理」查看其日志，Guard 不执行或自动导入旧版的 `config.env`。
+Mac 版通过系统打开所选应用，并将大写和小写两套代理变量传给新启动的 Codex。取消勾选后，两套代理变量的值均为空。系统代理保持不变。使用旧版启动器的用户可以在「代理」查看其日志，Guard 不执行或自动导入旧版的 `config.env`。
 
 ### 清理残留指针（Mac 版）
 
@@ -40,7 +42,15 @@ Mac 版同时设置大小写两套代理变量，仅传给新进程。取消勾�
 
 - 手动清理会请求对应的电脑操控辅助服务退出，可能中断共享该服务的其他操作。Codex 和浏览器保持打开。清理后会重新检查。
 - 「退出 Codex 后自动清理残留指针」默认关闭。开启后，Guard 运行期间每 30 秒检查一次。仅当辅助服务的父进程已退出、未检测到相关客户端，且连续两次检查的可见指针相同时，才会尝试清理。Codex 仍打开时请使用手动清理。
-- 只识别当前用户的 OpenAI 签名服务拥有的可见指针窗口。Guard 不截屏，不读取对话。指针移动、进程更换、签名无法核验或存在多个目标服务时，清理会停止。未匹配的网页指针和系统鼠标不在处理范围内。
+- 切回 Guard 会重新检测当前用户的 OpenAI 签名服务拥有的指针窗口。切换应用时指针可能隐藏，隐藏窗口仅支持手动清理，其存在本身不能证明有残留。Guard 不截屏，不读取对话。指针移动、进程更换、签名无法核验或存在多个目标服务时，清理会停止。未匹配的网页指针和系统鼠标不在处理范围内。
+
+### 后台进程与能耗（Mac 版）
+
+打开 **诊断与修复 → 后台进程与能耗**，查看 Codex 桌面版和 CLI 关联的进程。按运行时间、CPU、内存、每秒唤醒次数或估算功率排序，也可以搜索进程名、工作目录名、PID 或 TCP 监听端口。筛选「运行满 1 小时」「同名工具」可以定位长时间运行的服务。不同任务可能使用同名工具，建议结合资源占用和工作目录判断。
+
+- 默认只采样一次。勾选「每 5 秒刷新」可连续观察，切到后台或打开确认框时暂停。功率是 macOS 提供的进程能量计数在约 1 秒内的平均值，无法反映整机耗电或长期趋势。无法读取的指标显示为「—」，不计入汇总。休眠列表覆盖整台 Mac。
+- 「仅项目匹配」列出已脱离原启动进程、工作目录与当前配置下未归档会话的项目目录相同的部分工具。这些进程也可能由其他应用启动，不计入 Codex 汇总。Guard 只在本机读取项目路径，不读取对话内容。
+- 要清理单个服务，点「结束」，核对 PID、目录和端口后确认。只允许请求当前用户的部分 Node、Python 等工具正常退出。主程序、有子进程的工具和仅项目匹配但没有监听端口的工具均仅供查看。Guard 会复核进程身份并重新检测，不会自动清理、批量结束或强制退出。
 
 ## 指令增强与会话核对（Mac 版 0.5.4）
 

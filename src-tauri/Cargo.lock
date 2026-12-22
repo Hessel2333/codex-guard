@@ -338,8 +338,10 @@ dependencies = [
 
 [[package]]
 name = "codex-guard"
-version = "0.5.4"
+version = "0.5.5"
 dependencies = [
+ "block2",
+ "cc",
  "core-foundation 0.10.1",
  "core-graphics",
  "libc",

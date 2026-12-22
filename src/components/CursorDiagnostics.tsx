@@ -32,7 +32,7 @@ export function CursorDiagnostics({ refreshKey, onBusyChange }: {
         const next = revision ? await clearCursors(revision) : await inspectCursors();
         setStatus(next);
         if (action === 'clear' && !next.error) {
-          setNotice(next.count ? '操控服务已退出，仍有可见指针。请检查是否有新任务。' : '已清理残留指针。');
+          setNotice(next.count ? '操控服务已退出，仍检测到指针窗口。请检查是否有新任务。' : '已清理残留指针。');
         }
       }
     } catch (e) {
@@ -51,12 +51,21 @@ export function CursorDiagnostics({ refreshKey, onBusyChange }: {
     return () => { mounted = false; };
   }, [run, refreshKey]);
 
+  useEffect(() => {
+    if (confirm) return;
+    const refresh = () => { void run('inspect'); };
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [confirm, run]);
+
   const problem = error || status?.error?.message;
   const available = status && !status.error;
   const count = available ? status.count : 0;
+  const hidden = available ? status.hidden : 0;
   const revision = available && count > 0 ? status.revision : null;
   const title = busy === 'inspect' ? '正在检查指针…' : busy === 'clear' ? '正在清理指针…'
-    : !available ? '暂时无法确认指针状态' : count ? `检测到 ${count} 个虚拟指针` : '未发现可见的虚拟指针';
+    : !available ? '暂时无法确认指针状态' : count && count === hidden ? `检测到 ${count} 个隐藏的虚拟指针`
+    : count ? `检测到 ${count} 个虚拟指针` : '未发现虚拟指针';
 
   return <>
     <section className="card cursor-check" aria-labelledby="cursor-title">
@@ -70,6 +79,7 @@ export function CursorDiagnostics({ refreshKey, onBusyChange }: {
           <h3>{title}</h3>
           {available && <p className="session-detail">{count && !revision
             ? '检测到多个操控服务。请在任务结束后退出多余的 Codex 实例，再刷新。'
+            : hidden ? `其中 ${hidden} 个指针窗口当前隐藏，切回 Safari 等应用时可能重新出现。仅在任务结束后仍看到指针时清理。`
             : count ? '任务进行时也会显示指针。请先确认所有电脑和浏览器操控任务都已结束。'
             : '如果任务结束后屏幕上还留有指针，可以刷新再检查。'}</p>}
         </div>
@@ -85,10 +95,11 @@ export function CursorDiagnostics({ refreshKey, onBusyChange }: {
         checked={status?.automatic ?? false} onChange={e => e.target.checked ? setConfirm('enable') : void run('disable')} />
         退出 Codex 后自动清理残留指针
       </label>
-      <p className="session-detail">Guard 每 30 秒检查一次。仅在 Codex 及相关工具退出后，连续两次发现指针停在原位时清理。</p>
+      <p className="session-detail">Guard 每 30 秒检查一次。仅在 Codex 及相关工具退出后，连续两次发现指针可见且停在原位时清理。</p>
     </section>
     {confirm === 'clear' && revision && <ConfirmDialog title={`清理 ${count} 个虚拟指针？`} confirmLabel="确认清理"
       onCancel={() => setConfirm(null)} onConfirm={() => void run('clear', revision)}>
+      {!!hidden && <p>包含 {hidden} 个隐藏的指针窗口。正常使用时也可能保留隐藏窗口。</p>}
       <p>清理会退出电脑操控服务，可能中断正在进行的电脑或浏览器操作。请确认所有操控任务都已结束。</p>
       <p>Codex 和浏览器会保持打开，下次操控时可重新启动服务。</p>
     </ConfirmDialog>}

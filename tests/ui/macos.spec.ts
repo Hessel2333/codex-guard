@@ -18,6 +18,7 @@ test('Mac launches with the selected config, guards edits, and checks saved prox
       __TAURI_INTERNALS__: { invoke: async (name: string, args: any) => {
         calls.push({ name, args });
         switch (name) {
+          case 'mac_update_location': return 'ready';
           case 'get_proxy_startup_intent': return null;
           case 'choose_mac_path': return args.directory ? '/Users/demo/Work Profile' : '/Applications/ChatGPT.app';
           case 'get_desktop_config_status': {
@@ -113,6 +114,7 @@ test('Mac checks on startup, protects edits, confirms installation and restarts 
         invoke: async (name: string, args: any) => {
           actions.push(name);
           switch (name) {
+            case 'mac_update_location': return 'ready';
             case 'get_proxy_startup_intent': return null;
             case 'get_proxy_status': return { settings: { http_proxy: 'http://127.0.0.1:7890',
               all_proxy: 'socks5://127.0.0.1:7890', no_proxy: 'localhost', app_path: null }, processes: [] };
@@ -162,3 +164,56 @@ test('Mac checks on startup, protects edits, confirms installation and restarts 
   await expect(page.getByText(/更新已安装/)).toBeVisible();
   expect(await calls()).toEqual(['plugin:updater|download_and_install', 'plugin:updater|download_and_install', 'restart_guard_after_update']);
 });
+
+for (const mode of ['readOnly', 'otherVolume', 'changedBeforeDownload', 'osError30'] as const) {
+  test(`Mac update offers installation help without retrying a blocked location: ${mode}`, async ({ page }) => {
+    await page.addInitScript(({ version, mode }) => {
+      localStorage.setItem('guard.seenRelease', version);
+      localStorage.setItem('guard.autoUpdateCheck', 'false');
+      const actions: string[] = [];
+      let versionChecked = false;
+      Object.assign(window, {
+        isTauri: true, __GUARD_MACOS__: true, __GUARD_CAN_UPDATE__: true, actions,
+        __TAURI_INTERNALS__: {
+          transformCallback: () => 1,
+          invoke: async (name: string, args: any) => {
+            switch (name) {
+              case 'get_proxy_startup_intent': return null;
+              case 'get_desktop_config_status': throw { code: 'DESKTOP_HOME', message: '未选择配置目录', detail: '' };
+              case 'mac_update_location':
+                if (mode === 'changedBeforeDownload') return versionChecked ? 'readOnly' : 'ready';
+                return mode === 'osError30' ? 'ready' : mode;
+              case 'plugin:updater|check':
+                versionChecked = true;
+                return { rid: 1, version: '9.0.0', currentVersion: version, body: '更新内容', rawJson: {} };
+              case 'plugin:updater|download_and_install':
+                actions.push('download');
+                throw Error('Read-only file system (os error 30)');
+              case 'restart_guard_after_update': actions.push('restart'); return null;
+              case 'open_mac_install_help': actions.push(args.version ?? 'Applications'); return null;
+              default: throw Error(name);
+            }
+          }
+        }
+      });
+    }, { version: release.version, mode });
+    await page.goto('/');
+    await page.getByRole('button', { name: '设置', exact: true }).click();
+    await page.getByRole('button', { name: '检查更新' }).click();
+    const install = page.getByRole('button', { name: '下载并安装更新' });
+    if (mode === 'osError30' || mode === 'changedBeforeDownload') {
+      await install.click();
+      await page.getByRole('button', { name: '安装并重启' }).click();
+    }
+    const guide = page.getByRole('dialog').getByRole('alert');
+    await expect(guide).toContainText(mode === 'otherVolume' ? '启动磁盘' : '当前位置只读');
+    await expect(guide).not.toContainText('os error');
+    await expect(install).toHaveCount(0);
+    await page.getByRole('button', { name: '打开「应用程序」' }).click();
+    await page.getByRole('button', { name: '前往新版下载页' }).click();
+    expect(await page.evaluate(() => (window as any).actions)).toEqual([
+      ...(mode === 'osError30' ? ['download'] : []), 'Applications', '9.0.0'
+    ]);
+    if (mode === 'readOnly') await page.screenshot({ path: 'test-results/mac-install-guide.png' });
+  });
+}

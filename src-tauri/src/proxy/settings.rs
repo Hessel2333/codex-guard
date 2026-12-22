@@ -173,17 +173,12 @@ mod tests {
     fn command_environment_does_not_modify_parent() {
         let before = std::env::var_os("HTTP_PROXY");
         let settings = ProxySettings::default();
-        let command =
-            super::super::child_command(Path::new(r"C:\Tools\Codex\Codex.exe"), &settings);
-        let env: Vec<_> = command.get_envs().collect();
-        assert!(env
-            .iter()
-            .any(|(k, v)| *k == "HTTP_PROXY"
-                && *v == Some(std::ffi::OsStr::new(&settings.http_proxy))));
-        assert!(env
-            .iter()
-            .any(|(k, v)| *k == "HTTPS_PROXY"
-                && *v == Some(std::ffi::OsStr::new(&settings.http_proxy))));
+        let env = super::super::launch_environment(
+            Path::new(r"C:\Tools\Codex\Codex.exe"), &settings, None, true,
+        );
+        for key in ["HTTP_PROXY", "HTTPS_PROXY"] {
+            assert_eq!(env[key].as_deref(), Some(std::ffi::OsStr::new(&settings.http_proxy)));
+        }
         assert_eq!(std::env::var_os("HTTP_PROXY"), before);
     }
 }

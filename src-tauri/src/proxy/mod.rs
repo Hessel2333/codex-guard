@@ -15,8 +15,7 @@ use std::{
     fs,
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
-    process::Command,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 pub(crate) fn failure(code: &str, message: &str, detail: impl std::fmt::Display) -> AppError {
@@ -186,6 +185,7 @@ pub struct ProxyProcess {
     pub error: Option<String>,
 }
 
+#[cfg(windows)]
 fn is_from_launcher(candidate: &ProxyProcess, launcher_pid: u32, all: &[ProxyProcess]) -> bool {
     let mut current = candidate;
     for _ in 0..=all.len() {
@@ -379,52 +379,90 @@ pub fn stop(confirmed: bool) -> Result<Vec<u32>, AppError> {
     result
 }
 
-pub(crate) fn child_command(exe: &Path, settings: &ProxySettings) -> Command {
-    configured_child_command(exe, settings, None, true)
-}
+// Only these overrides belong to the selected desktop. Never copy the Guard
+// process environment into Launch Services or put proxy credentials in argv.
+type LaunchEnvironment = std::collections::BTreeMap<String, Option<std::ffi::OsString>>;
 
-pub(crate) fn configured_child_command(exe: &Path, settings: &ProxySettings, home: Option<&Path>, use_proxy: bool) -> Command {
-    #[cfg(windows)]
-    use std::os::windows::process::CommandExt;
-    #[cfg(windows)]
-    use windows::Win32::System::Threading::CREATE_NO_WINDOW;
-    let mut command = Command::new(exe);
-    #[cfg(windows)]
-    command.creation_flags(CREATE_NO_WINDOW.0);
-    #[cfg(target_os = "macos")]
-    {
-        use std::os::unix::process::CommandExt;
-        use std::process::Stdio;
-        command.process_group(0).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    }
+fn launch_environment(
+    exe: &Path,
+    settings: &ProxySettings,
+    home: Option<&Path>,
+    use_proxy: bool,
+) -> LaunchEnvironment {
+    let mut env = LaunchEnvironment::new();
     for (key, value) in [
         ("HTTP_PROXY", &settings.http_proxy),
         ("HTTPS_PROXY", &settings.http_proxy),
         ("ALL_PROXY", &settings.all_proxy),
         ("NO_PROXY", &settings.no_proxy),
     ] {
-        if use_proxy {
-            command.env(key, value);
-            #[cfg(target_os = "macos")]
-            command.env(key.to_ascii_lowercase(), value);
-        } else {
-            command.env_remove(key);
-            #[cfg(target_os = "macos")]
-            command.env_remove(key.to_ascii_lowercase());
-        }
+        let value = use_proxy.then(|| std::ffi::OsString::from(value));
+        #[cfg(target_os = "macos")]
+        env.insert(key.to_ascii_lowercase(), value.clone());
+        env.insert(key.into(), value);
     }
-    if let Some(home) = home { command.env("CODEX_HOME", home); }
+    if let Some(home) = home {
+        env.insert("CODEX_HOME".into(), Some(home.into()));
+    }
+    #[cfg(windows)]
+    let cli = exe.parent().map(|p| p.join("resources/codex.exe"));
+    #[cfg(target_os = "macos")]
+    let cli = macos::bundled_cli(exe).ok();
+    if let Some(cli) = cli.filter(|p| p.is_file()) {
+        env.insert("CODEX_CLI_PATH".into(), Some(cli.into_os_string()));
+    }
+    env
+}
+
+#[cfg(windows)]
+fn start_windows(
+    exe: &Path,
+    env: LaunchEnvironment,
+    started: u64,
+) -> Result<ProxyProcess, AppError> {
+    use std::{os::windows::process::CommandExt, process::Command, time::Duration};
+    use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+
+    let mut command = Command::new(exe);
+    command.creation_flags(CREATE_NO_WINDOW.0);
     if let Some(folder) = exe.parent() {
         command.current_dir(folder);
-        #[cfg(windows)]
-        let cli = Some(folder.join("resources").join("codex.exe"));
-        #[cfg(target_os = "macos")]
-        let cli = macos::bundled_cli(exe).ok();
-        if let Some(cli) = cli.filter(|path| path.is_file()) {
-            command.env("CODEX_CLI_PATH", cli);
+    }
+    for (key, value) in env {
+        if let Some(value) = value {
+            command.env(key, value);
+        } else {
+            command.env_remove(key);
         }
     }
-    command
+    let mut child = command
+        .spawn()
+        .map_err(|e| failure("LAUNCH_FAILED", "Cannot start Codex with proxy", e))?;
+    log(&format!("Created launcher PID {} with child-only configuration", child.id()))?;
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    loop {
+        std::thread::sleep(Duration::from_millis(500));
+        let candidates = process::list()?;
+        if let Some(p) = candidates.iter().find(|p| {
+            p.path.as_deref().is_some_and(|p| same_path(Path::new(p), exe))
+                && p.started_unix_ms.is_some_and(|t| t >= started.saturating_sub(1000))
+                && is_from_launcher(p, child.id(), &candidates)
+        }) {
+            if now().saturating_sub(started) >= 2000 {
+                return Ok(p.clone());
+            }
+        }
+        if std::time::Instant::now() >= deadline {
+            let exit = child.try_wait().map_err(|e| {
+                failure("LAUNCH_STATUS", "Cannot inspect launcher exit status", e)
+            })?;
+            return Err(failure(
+                "LAUNCH_TIMEOUT",
+                "Codex did not remain running after launch",
+                format!("Launcher PID {}; exit status {exit:?}. See proxy log.", child.id()),
+            ));
+        }
+    }
 }
 
 pub fn launch(confirmed: bool) -> Result<LaunchReceipt, AppError> {
@@ -461,68 +499,31 @@ pub(crate) fn launch_with_environment(
             "Desktop launch requested. Proxy enabled: {use_proxy}. Administrator: {administrator}. Executable: {}",
             exe.display()
         ))?;
+        let env = launch_environment(&exe, &settings, home, use_proxy);
+        #[cfg(target_os = "macos")]
+        let launch = macos::DesktopLaunch::prepare(&exe, env)?;
         process::stop(&targets)?;
         let started = now();
-        let mut command = if home.is_none() && use_proxy { child_command(&exe, &settings) } else { configured_child_command(&exe, &settings, home, use_proxy) };
-        let mut child = command
-            .spawn()
-            .map_err(|e| failure("LAUNCH_FAILED", "Cannot start Codex with proxy", e))?;
+        #[cfg(target_os = "macos")]
+        let p = launch.start(&exe, started)?;
+        #[cfg(windows)]
+        let p = start_windows(&exe, env, started)?;
+        let receipt = LaunchReceipt {
+            pid: p.pid,
+            started_unix_ms: p.started_unix_ms.unwrap_or(started),
+            executable: exe.display().to_string(),
+            administrator,
+            launched_at_unix_ms: started,
+            codex_home: home.map(|p| p.to_string_lossy().into_owned()),
+            proxy_enabled: use_proxy,
+        };
+        write_json(&data_dir()?.join("proxy-last-launch.json"), &receipt)?;
         log(&format!(
-            "Created launcher PID {} with child-only configuration; proxy enabled: {use_proxy}",
-            child.id()
+            "{} desktop running. PID: {}. Administrator: {administrator}",
+            if use_proxy { "Proxy" } else { "Configured" },
+            receipt.pid
         ))?;
-        let deadline = std::time::Instant::now() + Duration::from_secs(30);
-        loop {
-            std::thread::sleep(Duration::from_millis(500));
-            #[cfg(target_os = "macos")]
-            if let Some(exit) = child.try_wait().map_err(|e| failure("LAUNCH_STATUS", "无法检查启动状态", e))? {
-                return Err(failure("LAUNCH_FAILED", "Codex 已提前退出", exit));
-            }
-            let candidates = process::list()?;
-            if let Some(p) = candidates.iter().find(|p| {
-                p.path
-                    .as_deref()
-                    .is_some_and(|p| same_path(Path::new(p), &exe))
-                    && p.started_unix_ms
-                        .is_some_and(|t| t >= started.saturating_sub(1000))
-                    && is_from_launcher(p, child.id(), &candidates)
-            }) {
-                // Require the new desktop to survive an initial startup interval.
-                if now().saturating_sub(started) >= 2000 {
-                    let receipt = LaunchReceipt {
-                        pid: p.pid,
-                        started_unix_ms: p.started_unix_ms.unwrap_or(started),
-                        executable: exe.display().to_string(),
-                        administrator,
-                        launched_at_unix_ms: started,
-                        codex_home: home.map(|p| p.to_string_lossy().into_owned()),
-                        proxy_enabled: use_proxy,
-                    };
-                    write_json(&data_dir()?.join("proxy-last-launch.json"), &receipt)?;
-                    log(&format!(
-                        "{} desktop running. PID: {}. Administrator: {administrator}",
-                        if use_proxy { "Proxy" } else { "Configured" },
-                        receipt.pid
-                    ))?;
-                    #[cfg(target_os = "macos")]
-                    std::thread::spawn(move || { let _ = child.wait(); });
-                    return Ok(receipt);
-                }
-            }
-            if std::time::Instant::now() >= deadline {
-                let exit = child.try_wait().map_err(|e| {
-                    failure("LAUNCH_STATUS", "Cannot inspect launcher exit status", e)
-                })?;
-                return Err(failure(
-                    "LAUNCH_TIMEOUT",
-                    "Codex did not remain running after launch",
-                    format!(
-                        "Launcher PID {}; exit status {exit:?}. See proxy log.",
-                        child.id()
-                    ),
-                ));
-            }
-        }
+        Ok(receipt)
     })();
     if let Err(e) = &result {
         let _ = log(&format!("Launch error: {e}"));
@@ -591,11 +592,10 @@ mod tests {
         let parent = (std::env::var_os("CODEX_HOME"), std::env::var_os("HTTP_PROXY"));
         for use_proxy in [false, true] {
             for selected in [None, Some(home)] {
-                let command = configured_child_command(exe, &settings, selected, use_proxy);
-                let env: std::collections::HashMap<_, _> = command.get_envs().collect();
-                if let Some(home) = selected { assert_eq!(env.get(std::ffi::OsStr::new("CODEX_HOME")), Some(&Some(home.as_os_str()))); }
+                let env = launch_environment(exe, &settings, selected, use_proxy);
+                assert_eq!(env.get("CODEX_HOME").and_then(Option::as_deref), selected.map(Path::as_os_str));
                 for key in ["HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY"] {
-                    assert_eq!(env.get(std::ffi::OsStr::new(key)).unwrap().is_some(), use_proxy);
+                    assert_eq!(env[key].is_some(), use_proxy);
                 }
             }
         }
@@ -618,7 +618,9 @@ mod tests {
             fs::create_dir_all(&contents).unwrap();
             fs::write(contents.join("Info.plist"), r#"<?xml version="1.0"?>
                 <plist version="1.0"><dict>
-                <key>CFBundleIdentifier</key><string>com.openai.codex</string>
+                <key>CFBundleIdentifier</key><string>com.codexbootguard.launchprobe</string>
+                <key>CFBundlePackageType</key><string>APPL</string>
+                <key>LSUIElement</key><true/>
                 <key>CFBundleExecutable</key><string>Codex</string>
                 </dict></plist>"#).unwrap();
             (contents.join("MacOS"), contents.join("Resources/codex"), contents.join("MacOS/Codex"))
@@ -631,12 +633,16 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             fs::set_permissions(&cli, fs::Permissions::from_mode(0o700)).unwrap();
         }
-        let compiler = Command::new("rustc")
-            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("test-fixtures/proxy_child.rs"))
-            .args(["--edition=2021", "-o"])
-            .arg(&exe)
-            .output()
-            .unwrap();
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("test-fixtures");
+        #[cfg(windows)]
+        let mut build = std::process::Command::new("rustc");
+        #[cfg(windows)]
+        build.arg(fixtures.join("proxy_child.rs")).arg("--edition=2021");
+        #[cfg(target_os = "macos")]
+        let mut build = std::process::Command::new("xcrun");
+        #[cfg(target_os = "macos")]
+        build.arg("swiftc").arg(fixtures.join("proxy_app.swift"));
+        let compiler = build.arg("-o").arg(&exe).output().unwrap();
         assert!(
             compiler.status.success(),
             "{}",
@@ -674,6 +680,8 @@ mod tests {
         #[cfg(target_os = "macos")]
         {
             let mut stale = snapshot.processes.iter().find(|p| p.managed && p.pid == first.pid).unwrap().clone();
+            assert_eq!(stale.parent_pid, 1, "Launch Services must own the application");
+            assert!(observed.lines().any(|line| line == format!("pid={}", first.pid)));
             stale.started_unix_ms = Some(0);
             assert_eq!(process::stop(&[stale]).unwrap_err().code, "PROCESS_CHANGED");
             let selection = crate::desktop::Selection { home: Some(temporary.path().join("missing").display().to_string()) };
@@ -694,7 +702,7 @@ mod tests {
         let second = launch(true).unwrap();
         assert_ne!(first.pid, second.pid);
         assert_eq!(stop(true).unwrap(), vec![second.pid]);
-        let home = temporary.path().join("selected-home");
+        let home = temporary.path().join("selected home 中文");
         fs::create_dir(&home).unwrap();
         let original = b"# >>> codex-purge managed block\n# configuration must remain untouched\nmodel='fixture'\n";
         fs::write(home.join("config.toml"), original).unwrap();

@@ -7,12 +7,14 @@ fn sample() -> Snapshot {
     };
     Snapshot(vec![
         Cursor {
+            visible: true,
             helper,
             id: 10,
             x: 0,
             y: 0,
         },
         Cursor {
+            visible: true,
             helper,
             id: 11,
             x: 1,
@@ -109,4 +111,24 @@ fn disabled_by_default_and_preferences_are_local_to_guard() {
     std::fs::write(dir.path().join(PREFERENCE), "not a preference").unwrap();
     assert!(!automatic().unwrap());
     proxy::TEST_STATE.with(|s| *s.borrow_mut() = None);
+}
+
+#[test]
+fn hidden_overlays_are_manual_only_and_visibility_changes_invalidate_confirmation() {
+    let hidden = || {
+        let mut s = sample();
+        for item in &mut s.0 {
+            item.visible = false;
+        }
+        s
+    };
+    let snapshot = hidden();
+    assert_eq!(snapshot.hidden(), 2);
+    let revision = snapshot.revision().unwrap();
+    let mut watch = Watch::default();
+    for _ in 0..3 {
+        assert!(watch.observe(&snapshot, |_| true).is_none());
+    }
+    assert!(apply(&revision, hidden(), || Ok(sample()), |_| panic!()).is_err());
+    apply(&revision, hidden(), || Ok(hidden()), |_| Ok(())).unwrap();
 }

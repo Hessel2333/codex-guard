@@ -6,13 +6,13 @@ use crate::{
 };
 use core_foundation::{
     base::{CFType, TCFType},
+    boolean::CFBoolean,
     dictionary::CFDictionary,
     number::CFNumber,
     string::CFString,
 };
 use core_graphics::window::{
-    copy_window_info, kCGNullWindowID, kCGWindowListExcludeDesktopElements,
-    kCGWindowListOptionOnScreenOnly,
+    copy_window_info, kCGNullWindowID, kCGWindowListExcludeDesktopElements, kCGWindowListOptionAll,
 };
 use security_framework::os::macos::code_signing::{
     Flags, GuestAttributes, SecCode, SecRequirement,
@@ -103,6 +103,9 @@ fn read_overlay(dict: &CFDictionary, helper: Helper) -> Option<Cursor> {
         }
     }
     Some(Cursor {
+        visible: field(dict, "kCGWindowIsOnscreen")
+            .and_then(|v| v.downcast_into::<CFBoolean>())
+            .is_some_and(bool::from),
         helper,
         id: number(dict, "kCGWindowNumber")?.to_i64()?,
         x: number(&bounds, "X")?.to_f64()?.to_bits(),
@@ -111,12 +114,9 @@ fn read_overlay(dict: &CFDictionary, helper: Helper) -> Option<Cursor> {
 }
 
 pub(super) fn scan() -> Result<Snapshot> {
-    scan_windows(kCGWindowListOptionOnScreenOnly)
-}
-
-fn scan_windows(options: u32) -> Result<Snapshot> {
+    // Bringing Guard to the front can hide the overlay attached to Safari.
     let list = copy_window_info(
-        options | kCGWindowListExcludeDesktopElements,
+        kCGWindowListOptionAll | kCGWindowListExcludeDesktopElements,
         kCGNullWindowID,
     )
     .ok_or_else(|| AppError::new("CURSOR_SCAN", "无法读取屏幕上的窗口，请稍后重试", ""))?;
@@ -323,10 +323,12 @@ mod tests {
     #[test]
     #[ignore = "read-only check on a logged-in Mac"]
     fn live_scan() {
-        let snapshot = scan().unwrap();
-        println!("verified visible cursors: {}", snapshot.0.len());
-        let all = scan_windows(core_graphics::window::kCGWindowListOptionAll).unwrap();
-        println!("verified cursors including hidden windows: {}", all.0.len());
+        let all = scan().unwrap();
+        println!(
+            "verified cursors: {}, hidden: {}",
+            all.0.len(),
+            all.hidden()
+        );
         if let Some(helper) = all.owner() {
             assert!(may_be_client(helper.pid));
             println!("orphaned: {}", orphaned(helper));

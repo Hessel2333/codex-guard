@@ -71,8 +71,22 @@ export const sidebarSort = (selection: DesktopSelection, action: SidebarAction) 
   call<SidebarStatus>('sidebar_sort', { selection, action });
 
 export interface CursorStatus {
-  count: number; revision: string | null; automatic: boolean; checked_at: number; error: AppError | null;
+  count: number; hidden: number; revision: string | null; automatic: boolean; checked_at: number; error: AppError | null;
 }
 export const inspectCursors = () => call<CursorStatus>('inspect_cursors', {});
 export const clearCursors = (revision: string) => call<CursorStatus>('clear_cursors', { revision, confirmed: true });
 export const setCursorAutoCleanup = (enabled: boolean) => call<void>('set_cursor_auto_cleanup', { enabled });
+
+export interface ActivityProcess {
+  pid: number; parent: number; name: string; origin: 'desktop' | 'cli' | 'project';
+  directory: string | null; seconds: number; ports: number[]; memory: number | null;
+  rates: { cpu: number; wakeups: number; power_mw: number | null } | null;
+  revision: string | null; has_children: boolean;
+}
+export interface ActivityReport {
+  checked_at: number; projects_available: boolean; processes: ActivityProcess[];
+  sleep: { pid: number; name: string; system: boolean; display: boolean }[] | null;
+}
+export const inspectActivity = (selection: DesktopSelection) => call<ActivityReport>('inspect_activity', { selection });
+export const stopActivity = (selection: DesktopSelection, revision: string) =>
+  call<void>('stop_activity', { selection, revision, confirmed: true });

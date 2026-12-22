@@ -14,7 +14,7 @@ async function openDiagnostics(page: Page) {
     localStorage.setItem('guard.seenRelease', version);
     localStorage.setItem('guard.autoUpdateCheck', 'false');
     const calls: any[] = [];
-    const state = { count: 2, revision: 'initial', automatic: false, checked_at: Date.now(), error: null };
+    const state = { count: 2, hidden: 0, revision: 'initial', automatic: false, checked_at: Date.now(), error: null };
     Object.assign(window, {
       isTauri: true, __GUARD_MACOS__: true, calls, state,
       __TAURI_INTERNALS__: {
@@ -28,7 +28,7 @@ async function openDiagnostics(page: Page) {
               if (args.revision !== state.revision) {
                 throw { code: 'CURSOR_CHANGED', message: '指针或操控服务已变化，请刷新后重试', detail: '' };
               }
-              state.count = 0;
+              state.count = 0; state.hidden = 0;
               return { ...state, revision: null };
             case 'set_cursor_auto_cleanup':
               state.automatic = args.enabled;
@@ -73,7 +73,7 @@ test('Mac pointer cleanup requires confirmation, rechecks stale results and repo
   await clear.click();
   await confirm.click();
   await expect(page.getByText('已清理残留指针。')).toBeVisible();
-  await expect(page.getByText('未发现可见的虚拟指针')).toBeVisible();
+  await expect(page.getByText('未发现虚拟指针')).toBeVisible();
   await expect(clear).toBeDisabled();
   expect(await mutations(page)).toEqual([
     { name: 'clear_cursors', args: { revision: 'initial', confirmed: true } },
@@ -121,5 +121,20 @@ test('Mac diagnostics handles a narrow window and refuses ambiguous cleanup', as
   await expect(page.getByText(/检测到多个操控服务/)).toBeVisible();
   await expect(page.getByRole('button', { name: '清理残留指针' })).toBeDisabled();
   expect(await mutations(page)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('returning from Safari detects hidden pointers and offers manual cleanup', async ({ page }) => {
+  const errors = await openDiagnostics(page);
+  await page.evaluate(() => {
+    Object.assign((window as any).state, { count: 1, hidden: 1, revision: 'hidden' });
+    window.dispatchEvent(new Event('focus'));
+  });
+  await expect(page.getByText('检测到 1 个隐藏的虚拟指针')).toBeVisible();
+  await page.getByRole('button', { name: '清理残留指针' }).click();
+  await expect(page.getByRole('dialog')).toContainText('正常使用时也可能保留隐藏窗口');
+  expect(await mutations(page)).toEqual([]);
+  await page.getByRole('button', { name: '确认清理' }).click();
+  await expect(page.getByText('已清理残留指针。')).toBeVisible();
   expect(errors).toEqual([]);
 });

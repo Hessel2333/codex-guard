@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { verifyUpdaterSignature } from './verify-updater.mjs';
 
@@ -23,6 +23,7 @@ const cli = 'node_modules/@tauri-apps/cli/tauri.js';
 const stem = `Codex-Guard-${version}-macos-arm64`;
 const archive = stem + '.app.tar.gz';
 const zip = stem + '.zip';
+const dmg = stem + '.dmg';
 const bundle = path.resolve('src-tauri/target/aarch64-apple-darwin/release/bundle/macos');
 const app = 'Codex Guard.app';
 const env = { ...process.env, COPYFILE_DISABLE: '1' };
@@ -39,6 +40,18 @@ const executable = path.join(bundle, app, 'Contents/MacOS/codex-guard');
 if ((await readFile(executable)).includes(Buffer.from(homedir() + '/'))) throw Error('Unmapped home directory in app');
 run('/usr/bin/codesign', ['--verify', '--deep', '--strict', path.join(bundle, app)]);
 run('/usr/bin/ditto', ['-c', '-k', '--keepParent', '--norsrc', '--noextattr', '--noacl', path.join(bundle, app), artifact(zip)]);
+// Dragging via Finder gives downloaded apps a stable installation location.
+const stage = await mkdtemp(path.join(tmpdir(), 'guard-dmg-'));
+try {
+  run('/usr/bin/ditto', ['--norsrc', '--noextattr', '--noacl', path.join(bundle, app), path.join(stage, app)]);
+  run('/usr/bin/codesign', ['--verify', '--deep', '--strict', path.join(stage, app)]);
+  await symlink('/Applications', path.join(stage, 'Applications'));
+  run('/usr/bin/hdiutil', ['create', '-quiet', '-volname', 'Codex Guard', '-srcfolder', stage,
+    '-fs', 'HFS+', '-format', 'UDZO', artifact(dmg)]);
+  run('/usr/bin/hdiutil', ['verify', '-quiet', artifact(dmg)]);
+} finally {
+  await rm(stage, { recursive: true, force: true });
+}
 run('/usr/bin/tar', ['--uid', '0', '--gid', '0', '--uname', 'root', '--gname', 'wheel',
   '--no-xattrs', '--no-acls', '--no-mac-metadata', '-czf', artifact(archive), '-C', bundle, app]);
 // Sign the exact archive the Mac plugin will verify and extract. Only the signer needs the key.
@@ -52,7 +65,7 @@ const url = `https://github.com/Hessel2333/codex-guard/releases/download/${tag}/
 const feed = { version, notes, pub_date: new Date().toISOString(), platforms: { 'darwin-aarch64': { url, signature } } };
 await writeFile(artifact('macos.json'), JSON.stringify(feed, null, 2) + '\n');
 const sums = [];
-for (const name of [zip, archive, archive + '.sig', 'macos.json']) {
+for (const name of [dmg, zip, archive, archive + '.sig', 'macos.json']) {
   sums.push(createHash('sha256').update(await readFile(artifact(name))).digest('hex') + '  ' + name);
 }
 await writeFile(artifact('SHA256SUMS.txt'), sums.join('\n') + '\n');

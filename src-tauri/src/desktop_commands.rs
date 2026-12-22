@@ -100,3 +100,19 @@ pub async fn sidebar_sort(
 ) -> Result<desktop::sidebar::Status, AppError> {
     worker(move || desktop::sidebar::run(selection, action)).await
 }
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn inspect_activity(selection: Selection) -> Result<desktop::activity::Report, AppError> {
+    worker(move || desktop::activity::inspect(&selection)).await
+}
+
+#[cfg(target_os = "macos")]
+#[tauri::command]
+pub async fn stop_activity(
+    selection: Selection,
+    revision: String,
+    confirmed: bool,
+) -> Result<(), AppError> {
+    worker(move || desktop::activity::stop(&selection, &revision, confirmed)).await
+}

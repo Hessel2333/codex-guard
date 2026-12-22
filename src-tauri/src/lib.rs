@@ -4,6 +4,8 @@ pub mod proxy;
 pub mod desktop;
 mod desktop_commands;
 mod proxy_commands;
+#[cfg(target_os = "macos")]
+mod mac_update;
 pub mod service;
 #[cfg(windows)]
 mod windows;
@@ -46,10 +48,7 @@ pub fn run() {
     let builder = {
         // The updater replaces the enclosing .app. Never point it at target/debug
         // or at an unpackaged executable's parent directory.
-        let packaged = std::env::current_exe().is_ok_and(|exe| {
-            exe.parent().is_some_and(|dir| dir.ends_with("Contents/MacOS"))
-                && exe.ancestors().nth(3).and_then(|p| p.extension()).is_some_and(|s| s == "app")
-        });
+        let packaged = std::env::current_exe().is_ok_and(|exe| mac_update::bundle(&exe).is_some());
         let supported = packaged && cfg!(target_arch = "aarch64");
         let builder = if supported {
             builder.plugin(tauri_plugin_updater::Builder::new().build())
@@ -69,6 +68,10 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             desktop_commands::sidebar_sort,
+            #[cfg(target_os = "macos")]
+            desktop_commands::inspect_activity,
+            #[cfg(target_os = "macos")]
+            desktop_commands::stop_activity,
             #[cfg(target_os = "macos")]
             desktop_commands::inspect_cursors,
             #[cfg(target_os = "macos")]
@@ -91,6 +94,10 @@ pub fn run() {
             proxy_commands::choose_mac_path,
             #[cfg(target_os = "macos")]
             proxy_commands::check_proxy_ports,
+            #[cfg(target_os = "macos")]
+            mac_update::mac_update_location,
+            #[cfg(target_os = "macos")]
+            mac_update::open_mac_install_help,
             #[cfg(target_os = "macos")]
             restart_guard_after_update,
             proxy_commands::get_proxy_status,

@@ -208,6 +208,10 @@ select { padding: 9px 12px; border-radius: 6px; border: 1px solid var(--border);
 .update-settings .update-available .release-notes { margin-top: 0; font-size: 14px; }
 .update-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .update-settings progress { width: 100%; }
+.install-guide { margin: 14px 0; padding: 14px; background: var(--inset); border-radius: 10px; line-height: 1.65; }
+.install-guide p { margin-top: 5px; color: var(--muted); font-size: 13px; }
+.update-settings .install-guide .card-actions { justify-content: flex-start; margin: 12px 0 0; }
+.install-guide .card-actions button { color: var(--accent); font-size: 13px; padding: 7px 12px; }
 .update-settings .card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 /* Desktop configuration reuses the existing workspace controls and surfaces. */
 .desktop-config-page { display: grid; gap: 18px; min-width: 0; }

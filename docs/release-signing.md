@@ -7,8 +7,8 @@ Apple 芯片版从 0.5.3 开始支持应用内更新。独立的更新清单位�
 Mac 发布密钥默认位于 `~/.tauri/codex-guard-macos.key`，权限应为 `0600`。也可通过 `GUARD_MACOS_SIGNING_KEY` 指定文件路径，加密私钥口令通过 `GUARD_MACOS_SIGNING_PASSWORD` 提供。请单独安全备份密钥，切勿提交到仓库或随应用分发。更新签名与 Apple Developer ID 签名、公证相互独立。
 
 1. 同步 `src/release.json`、npm、Cargo、Tauri 的版本与发布说明，再运行 `npm run test:ui`、`npm run test:release` 和 Rust 测试。
-2. 在 Mac 上运行 `npm run release:macos`。脚本构建 arm64 应用，生成首次安装用 ZIP、更新用 `.app.tar.gz` 和签名、`macos.json`、`SHA256SUMS.txt`。私钥与内置公钥不匹配时验证会失败。相同版本的输出目录不会被覆盖。
-3. 用对应源码提交创建 `v<版本>-macos` GitHub Release。上传上述五个文件，使用 `--latest=false` 让 Windows 的 `releases/latest/download/latest.json` 继续指向 Windows 版本。
+2. 在 Mac 上运行 `npm run release:macos`。脚本构建 arm64 应用，生成首次安装用 DMG 和 ZIP、更新用 `.app.tar.gz` 和签名、`macos.json`、`SHA256SUMS.txt`。私钥与内置公钥不匹配时验证会失败。相同版本的输出目录不会被覆盖。
+3. 用对应源码提交创建 `v<版本>-macos` GitHub Release。上传上述六个文件，使用 `--latest=false` 让 Windows 的 `releases/latest/download/latest.json` 继续指向 Windows 版本。
 4. 确认下载地址和签名可用后，把生成的 `macos.json` 原样发布到 `main` 分支的 `updates/macos.json`。检查旧版能下载、验签、安装并重启，新版再次检查时应提示已是最新版本。
 
 ## Windows 签名链迁移
