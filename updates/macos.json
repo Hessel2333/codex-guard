@@ -1,11 +1,11 @@
 {
-  "version": "0.5.4",
-  "notes": "启动配置新增指令增强，可在原有指令后附加执行验证、故障排查或代码审查预设。\n新增会话生效检测，可对照本地会话记录核对指令、推理强度、操作确认和文件访问范围。\nMac 版新增「诊断与修复」，可清理操控结束后残留的虚拟指针，也可开启退出 Codex 后自动清理。\n可在「设置 → Codex 侧边栏」开启按最近对话活动自动排列项目，保留置顶项目和自定义分区。",
-  "pub_date": "2026-12-15T06:37:52.719Z",
+  "version": "0.5.5",
+  "notes": "修复从 Guard 启动后语音输入无法使用的问题。请先保存工作，再通过 Guard 重新启动一次 ChatGPT 或 Codex，原有代理和配置目录继续生效。\n更新前会检查应用所在位置。若旧版提示只读（os error 30），请退出 Guard，在访达中把下载或解压得到的 Codex Guard.app 拖入「应用程序」，从那里重新打开后检查更新。\n「诊断与修复」新增后台进程与能耗，可查看资源占用、监听端口和阻止休眠的进程。\n切回 Guard 时会重新检测操控指针，隐藏的指针窗口仅支持手动清理。",
+  "pub_date": "2026-12-22T09:00:57.342Z",
   "platforms": {
     "darwin-aarch64": {
-      "url": "https://github.com/Hessel2333/codex-guard/releases/download/v0.5.4-macos/Codex-Guard-0.5.4-macos-arm64.app.tar.gz",
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTYVhOQ1BhM2FmZDZKc1p3TXVwdEw3SHVlaGw0UVUvWTBMQS9ZdFlrWXYrTUtrRW40dW83UlhZR2QrdjV3N1V0ekJoM1VvOVVxSm1kcU15YzA2TmtwRW0zejQ4TjNoOVFnPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3MzE2NjcyCWZpbGU6Q29kZXgtR3VhcmQtMC41LjQtbWFjb3MtYXJtNjQuYXBwLnRhci5negpIYkxBUGcvVjRSOW9WbjlWclkyV2lVZEQ3dkpkU2ptc0cxKzBOV2IwMTVkeC9DbjRueElwQTk5T0s4ZUFHVEx5bFhyQXpyR1JnSVFxRDZuWlpZTy9EZz09Cg=="
+      "url": "https://github.com/Hessel2333/codex-guard/releases/download/v0.5.5-macos/Codex-Guard-0.5.5-macos-arm64.app.tar.gz",
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTYVhOQ1BhM2FmZCtYc0lBellHa3dpRXVRTHVIOElDY25FeGRwdkFNMGNJOWpwRW04d1Zvcmt2T0l4OFY3MUpQWnhUTitDekovU2tqSzRxL3R1TUdNMEFrejBLSTF0aGcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3OTMwMDU3CWZpbGU6Q29kZXgtR3VhcmQtMC41LjUtbWFjb3MtYXJtNjQuYXBwLnRhci5negpPQ2tNUlVMam9JUHlPWmpoRjVqNVpmeHFsWGtvcFNhanNScGxnTDBFYnlRWHZ3Q0hsUVFsc0tISERtVTcydm1pc0d1OGNJTENZaVhIN1cyZWFBUklCQT09Cg=="
     }
   }
 }
